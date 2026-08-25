@@ -1,0 +1,2091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ThreatLens — SOC Command Center</title>
+<link rel="icon" type="image/png" href="assets/threatlens-logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --bg:#0a0e1a;--bg2:#0d1220;--bg3:#111828;--bg4:#161f30;--bg5:#1c2840;
+  --cyan:#00d4ff;--cyan2:#00a8cc;--cyan3:rgba(0,212,255,.08);
+  --border:rgba(0,212,255,.12);--border2:rgba(0,212,255,.28);
+  --text:#ddeeff;--text2:#7a9ab8;--text3:#4a6a88;
+  --low:#00e676;--medium:#ffab00;--high:#ff6d00;--critical:#ff1744;--fp:#b26cff;
+  --glass:rgba(13,18,32,.85);--shadow:0 4px 24px rgba(0,0,0,.5);
+  --mono:'Share Tech Mono',monospace;--sans:'Exo 2',sans-serif;--r:6px;
+  --sidebar:230px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:var(--bg5);border-radius:3px}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px;
+  background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);
+  background-size:32px 32px;
+}
+/* ── Signature: scanline on page headers ── */
+.page-header{position:relative;overflow:hidden;padding-bottom:14px;margin-bottom:20px;border-bottom:1px solid var(--border)}
+.page-header::after{content:'';position:absolute;bottom:-1px;left:0;width:60px;height:2px;background:linear-gradient(90deg,var(--cyan),transparent);animation:scan 3s ease-in-out infinite}
+@keyframes scan{0%{left:0;opacity:1}70%{left:calc(100% - 60px);opacity:.4}100%{left:0;opacity:1}}
+.page-header h2{font-family:var(--sans);font-size:18px;font-weight:700}
+.page-header p{font-size:11px;color:var(--text2);margin-top:3px}
+/* ── Cards ── */
+.card{background:var(--glass);border:1px solid var(--border);border-radius:var(--r);padding:16px;backdrop-filter:blur(8px);transition:border-color .2s,box-shadow .2s}
+.card:hover{border-color:var(--border2);box-shadow:0 0 20px rgba(0,212,255,.1)}
+.card-title{font-family:var(--sans);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--text2);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:'';width:3px;height:12px;background:var(--cyan);border-radius:2px;flex-shrink:0}
+/* ── KPI ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.kpi{text-align:center;padding:20px 10px}
+.kpi-val{font-family:var(--sans);font-size:36px;font-weight:800;line-height:1;margin-bottom:5px}
+.kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text2)}
+.kpi-sub{font-size:10px;color:var(--text3);margin-top:4px}
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--border2);color:var(--cyan);padding:6px 14px;border-radius:var(--r);cursor:pointer;font-family:var(--mono);font-size:12px;transition:all .18s;white-space:nowrap}
+.btn:hover:not(:disabled){background:rgba(0,212,255,.1);box-shadow:0 0 10px rgba(0,212,255,.2)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn-solid{background:rgba(0,212,255,.12);border-color:var(--cyan)}
+.btn-danger{border-color:rgba(255,23,68,.4);color:var(--critical)}
+.btn-danger:hover:not(:disabled){background:rgba(255,23,68,.1)}
+.btn-success{border-color:rgba(0,230,118,.4);color:var(--low)}
+.btn-success:hover:not(:disabled){background:rgba(0,230,118,.1)}
+.btn-sm{padding:3px 10px;font-size:11px}
+/* ── Forms ── */
+input,select,textarea{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:var(--r);font-family:var(--mono);font-size:12px;outline:none;transition:border-color .2s,box-shadow .2s;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(0,212,255,.08)}
+input::placeholder,textarea::placeholder{color:var(--text3)}
+textarea{resize:vertical;min-height:70px}
+label{display:block;font-size:11px;color:var(--text2);margin-bottom:4px}
+.field{margin-bottom:12px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* ── Tables ── */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:8px 12px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);border-bottom:1px solid var(--border);font-family:var(--sans);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid rgba(0,212,255,.05);font-size:12px;vertical-align:middle}
+tr:hover td{background:rgba(0,212,255,.03)}
+.tdm{font-family:var(--mono);color:var(--cyan)}
+/* ── Badges ── */
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:3px;font-size:10px;font-weight:700;letter-spacing:.04em;font-family:var(--sans);white-space:nowrap}
+.b-critical{background:rgba(255,23,68,.12);color:var(--critical);border:1px solid rgba(255,23,68,.3)}
+.b-high{background:rgba(255,109,0,.12);color:var(--high);border:1px solid rgba(255,109,0,.3)}
+.b-medium{background:rgba(255,171,0,.12);color:var(--medium);border:1px solid rgba(255,171,0,.3)}
+.b-low{background:rgba(0,230,118,.1);color:var(--low);border:1px solid rgba(0,230,118,.25)}
+.b-open{background:rgba(255,23,68,.1);color:var(--critical);border:1px solid rgba(255,23,68,.25)}
+.b-contained{background:rgba(255,171,0,.1);color:var(--medium);border:1px solid rgba(255,171,0,.25)}
+.b-resolved{background:rgba(0,230,118,.1);color:var(--low);border:1px solid rgba(0,230,118,.25)}
+.b-pending,.b-info{background:rgba(0,212,255,.1);color:var(--cyan);border:1px solid rgba(0,212,255,.3)}
+.b-false_positive{background:rgba(178,108,255,.1);color:var(--fp);border:1px solid rgba(178,108,255,.3)}
+/* ── Layout ── */
+#root{display:flex;height:100vh;width:100vw}
+/* Login */
+#login-screen{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9999}
+.login-box{width:360px;background:var(--glass);border:1px solid var(--border2);border-radius:10px;padding:36px;backdrop-filter:blur(12px);box-shadow:0 0 60px rgba(0,212,255,.07)}
+.login-logo{text-align:center;margin-bottom:28px}
+.ll-icon{width:64px;height:64px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;filter:drop-shadow(0 0 14px rgba(0,212,255,.35))}
+.ll-icon img{width:100%;height:100%;object-fit:contain}
+.login-logo h1{font-family:var(--sans);font-size:22px;font-weight:800;color:var(--cyan);letter-spacing:-.02em;text-shadow:0 0 20px rgba(0,212,255,.4)}
+.login-logo p{font-size:10px;color:var(--text2);margin-top:3px;letter-spacing:.08em}
+.login-err{background:rgba(255,23,68,.08);border:1px solid rgba(255,23,68,.3);color:var(--critical);padding:8px 12px;border-radius:4px;font-size:11px;margin-bottom:12px;display:none}
+/* Sidebar */
+#sidebar{width:var(--sidebar);background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;transition:width .22s;overflow:hidden;z-index:50}
+#sidebar.col{width:52px}
+.sb-logo{padding:15px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;white-space:nowrap;overflow:hidden}
+.sb-li{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sb-li img{width:100%;height:100%;object-fit:contain}
+.sb-logo-text{font-family:var(--sans);font-size:14px;font-weight:700;color:var(--cyan)}
+.sb-logo-sub{font-size:9px;color:var(--text3);letter-spacing:.06em}
+.sb-sec{padding:12px 10px 4px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);white-space:nowrap;overflow:hidden}
+.nav-i{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;color:var(--text2);border-left:2px solid transparent;transition:all .15s;white-space:nowrap;overflow:hidden;font-size:12px}
+.nav-i:hover{background:var(--bg4);color:var(--text);border-left-color:var(--border2)}
+.nav-i.active{background:var(--bg4);color:var(--cyan);border-left-color:var(--cyan)}
+.nav-icon{font-size:15px;width:20px;flex-shrink:0;text-align:center}
+.nav-badge{margin-left:auto;background:var(--critical);color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:10px}
+.sb-user{margin-top:auto;padding:12px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;white-space:nowrap;overflow:hidden}
+.uavatar{width:30px;height:30px;border-radius:50%;background:rgba(0,212,255,.15);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-family:var(--sans);font-weight:700;font-size:13px;color:var(--cyan);flex-shrink:0}
+.uinfo{flex:1;overflow:hidden}
+.uname{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.urole{font-size:10px;color:var(--text2)}
+/* Main */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#topbar{height:52px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 18px;gap:14px;flex-shrink:0}
+.tb-hamburger{cursor:pointer;color:var(--text2);font-size:18px;transition:color .2s;background:none;border:none}
+.tb-hamburger:hover{color:var(--cyan)}
+.tb-title{font-family:var(--sans);font-size:15px;font-weight:600;flex:1}
+.tb-right{display:flex;align-items:center;gap:12px}
+.ws-dot{width:8px;height:8px;border-radius:50%;background:var(--critical);box-shadow:0 0 6px var(--critical);transition:all .3s}
+.ws-dot.on{background:var(--low);box-shadow:0 0 6px var(--low)}
+.tb-time{font-size:11px;color:var(--text2)}
+.nb{position:relative;cursor:pointer;padding:4px;background:none;border:none;font-size:16px;color:var(--text2);transition:color .2s}
+.nb:hover{color:var(--cyan)}
+.nc{position:absolute;top:-2px;right:-2px;background:var(--critical);color:#fff;font-size:9px;width:14px;height:14px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+#pages{flex:1;overflow-y:auto;padding:20px}
+.page{display:none;animation:fadeUp .22s ease}
+.page.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* Grids */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.g37{display:grid;grid-template-columns:3fr 7fr;gap:16px}
+.mb{margin-bottom:16px}
+/* Kill chain */
+.kc-track{height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;margin:2px 0}
+.kc-fill{height:100%;border-radius:3px;transition:width .5s}
+/* Progress */
+.prog-track{height:8px;background:var(--bg3);border-radius:4px;overflow:hidden}
+.prog-fill{height:100%;border-radius:4px;background:var(--cyan);transition:width .4s}
+/* Timeline */
+.tl{padding-left:20px;border-left:2px solid var(--border)}
+.tl-item{position:relative;margin-bottom:14px}
+.tl-dot{position:absolute;left:-25px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg2)}
+.tl-time{font-size:10px;color:var(--text3);margin-bottom:2px}
+.tl-title{font-size:12px;font-weight:600}
+.tl-detail{font-size:11px;color:var(--text2);margin-top:2px}
+/* Toast */
+#toast-root{position:fixed;bottom:20px;right:20px;z-index:9000;display:flex;flex-direction:column;gap:8px}
+.toast{display:flex;align-items:center;gap:10px;background:var(--bg3);border-left:3px solid var(--cyan);padding:11px 15px;border-radius:var(--r);box-shadow:var(--shadow);animation:tIn .22s;min-width:250px;max-width:380px;font-size:12px}
+.toast.err{border-left-color:var(--critical)}.toast.ok{border-left-color:var(--low)}.toast.warn{border-left-color:var(--medium)}
+@keyframes tIn{from{transform:translateX(16px);opacity:0}to{opacity:1}}
+/* Modal */
+#modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);z-index:8000;display:none;align-items:center;justify-content:center;padding:20px}
+#modal-ov.open{display:flex}
+.modal-box{background:var(--bg2);border:1px solid var(--border2);border-radius:10px;padding:24px;width:100%;max-width:600px;max-height:88vh;overflow-y:auto;box-shadow:0 0 40px rgba(0,0,0,.7);animation:mIn .2s}
+.modal-box.wide{max-width:860px}
+@keyframes mIn{from{transform:scale(.94);opacity:0}to{opacity:1}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.modal-head h3{font-family:var(--sans);font-size:16px;font-weight:700}
+.modal-close{cursor:pointer;background:none;border:none;color:var(--text2);font-size:22px;line-height:1;transition:color .15s}
+.modal-close:hover{color:var(--critical)}
+/* Skeleton */
+.sk{background:linear-gradient(90deg,var(--bg3) 25%,var(--bg4) 50%,var(--bg3) 75%);background-size:200% 100%;animation:sk 1.4s infinite;border-radius:4px}
+@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+/* Misc */
+.empty{text-align:center;padding:36px;color:var(--text2)}
+.empty-icon{font-size:30px;margin-bottom:8px}
+.jv-key{color:var(--cyan)}.jv-str{color:var(--low)}.jv-num{color:var(--medium)}.jv-bool{color:var(--high)}.jv-null{color:var(--text3)}
+#threat-map{height:360px;border-radius:var(--r);border:1px solid var(--border)}
+.top-countries{height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.tc-item{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border)}
+.tc-item:last-child{border-bottom:none}
+.tc-rank{font-family:var(--sans);font-size:10px;color:var(--text3);width:14px;flex-shrink:0}
+.tc-body{flex:1;min-width:0}
+.tc-top{display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px}
+.tc-name{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-count{color:var(--text3);font-family:var(--mono);flex-shrink:0}
+.tc-track{height:4px;border-radius:2px;background:var(--bg3);overflow:hidden}
+.tc-fill{height:100%;border-radius:2px}
+.leaflet-container{background:#0a0e1a!important}
+.filter-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.filter-row input,.filter-row select{max-width:180px}
+.mono{font-family:var(--mono)}.bold{font-weight:700}.mt{margin-top:14px}
+.flex{display:flex}.fc{display:flex;align-items:center}.jb{justify-content:space-between}
+.gap{gap:10px}.gap-sm{gap:6px}.hidden{display:none!important}
+.divider{height:1px;background:var(--border);margin:14px 0}
+.t-cyan{color:var(--cyan)}.t-dim{color:var(--text2)}.t-muted{color:var(--text3)}.t-crit{color:var(--critical)}.t-ok{color:var(--low)}
+
+/* TIP Showcase UI injected from index.html */
+.nav-tabs{display:flex;height:100%;}
+.nav-tab{display:flex;align-items:center;padding:0 24px;cursor:pointer;font-size:13px;font-weight:600;
+  letter-spacing:1px;color:var(--text2);border-bottom:2px solid transparent;transition:all 0.2s;
+  text-transform:uppercase;background:none;border-left:none;border-right:none;border-top:none;}
+.nav-tab:hover{color:var(--cyan);}
+.nav-tab.active{color:var(--cyan);border-bottom-color:var(--cyan);}
+
+/* GRC tabs */
+.grc-tab{display:flex;align-items:center;padding:9px 22px;cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--text2);border-bottom:2px solid transparent;transition:all .2s;background:none;border-left:none;border-right:none;border-top:none;font-family:var(--mono);white-space:nowrap}
+.grc-tab:hover{color:var(--cyan)}
+.grc-tab.active{color:var(--cyan);border-bottom-color:var(--cyan);background:rgba(0,212,255,.04)}
+.grc-panel{animation:fadeUp .18s ease}
+
+.hero{text-align:center;padding:20px 0 30px;}
+.hero-title{font-size:13px;font-family:var(--mono);color:var(--cyan);letter-spacing:4px;margin-bottom:16px;text-transform:uppercase;}
+.search-box{display:flex;max-width:640px;margin:0 auto;background:var(--bg2);border:1px solid var(--border2);border-radius:8px;overflow:hidden;box-shadow:0 0 30px rgba(0,212,255,0.08);transition:box-shadow 0.3s;}
+.search-box:focus-within{box-shadow:0 0 40px rgba(0,212,255,0.2);border-color:var(--cyan);}
+.search-box input{flex:1;background:none;border:none;outline:none;padding:16px 20px;font-size:15px;font-family:var(--mono);color:var(--text);border-radius:0;box-shadow:none;}
+.search-box input:focus{box-shadow:none;}
+.search-btn{background:var(--cyan);color:var(--bg);border:none;cursor:pointer;padding:16px 28px;font-size:13px;font-weight:700;letter-spacing:2px;font-family:var(--sans);text-transform:uppercase;transition:background 0.2s;}
+.search-btn:hover{background:var(--cyan2);}
+.search-btn:disabled{background:var(--bg3);color:var(--text2);cursor:not-allowed;}
+.loading{display:none;text-align:center;padding:40px;}
+.loading.show{display:block;}
+.scan-line{width:300px;height:2px;background:var(--bg3);margin:20px auto;border-radius:2px;overflow:hidden;}
+.scan-line::after{content:'';display:block;height:100%;background:linear-gradient(90deg,transparent,var(--cyan),transparent);animation:scan 1.5s linear infinite;}
+@keyframes scan{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+.loading p{font-family:var(--mono);font-size:13px;color:var(--cyan);letter-spacing:2px;}
+.results{display:none;}
+.results.show{display:block;animation:fadeIn 0.5s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.verdict{display:flex;align-items:center;gap:24px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px 32px;margin-bottom:24px;position:relative;overflow:hidden;}
+.verdict::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;}
+.verdict.LOW::before{background:var(--low);}
+.verdict.MEDIUM::before{background:var(--medium);}
+.verdict.HIGH::before{background:var(--high);}
+.verdict.CRITICAL::before{background:var(--critical);}
+.verdict-target{font-family:var(--mono);font-size:22px;font-weight:600;}
+.verdict-badges{display:flex;gap:10px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end;}
+.badge.action{background:rgba(0,212,255,0.1);color:var(--cyan);border:1px solid var(--border2);}
+.badge.type{background:rgba(0,212,255,0.08);color:var(--text2);border:1px solid var(--border);font-size:10px;}
+.badge.blocked{background:rgba(255,23,68,0.2);color:var(--critical);border:1px solid rgba(255,23,68,0.5);}
+.score-bar-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:24px;}
+.score-bar-label{display:flex;justify-content:space-between;margin-bottom:10px;font-size:12px;font-family:var(--mono);}
+.score-bar-label span:first-child{color:var(--text2);letter-spacing:2px;text-transform:uppercase;}
+.score-bar-label span:last-child{font-size:18px;font-weight:700;}
+.score-bar{height:8px;background:var(--bg3);border-radius:4px;overflow:hidden;}
+.score-bar-fill{height:100%;border-radius:4px;transition:width 1s ease;background:linear-gradient(90deg,var(--low),var(--medium),var(--high),var(--critical));}
+.indicators{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px;}
+.indicator{background:rgba(255,23,68,0.1);border:1px solid rgba(255,23,68,0.3);color:#ff6b6b;padding:6px 14px;border-radius:4px;font-size:12px;font-family:var(--mono);}
+.indicator.ok{background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);color:var(--low);}
+.indicator.warn{background:rgba(255,109,0,0.15);border-color:rgba(255,109,0,0.3);color:var(--high);}
+.api-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;}
+.api-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.api-card-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);background:var(--bg3);}
+.api-card-title{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);font-family:var(--mono);}
+.api-card-source{font-size:10px;color:var(--text2);font-family:var(--mono);}
+.expand-btn{background:none;border:1px solid var(--border);color:var(--text2);padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-family:var(--mono);transition:all 0.2s;}
+.expand-btn:hover{border-color:var(--cyan);color:var(--cyan);}
+.api-card-body{padding:16px 20px;max-height:400px;overflow-y:auto;}
+.api-card-body.collapsed{max-height:160px;overflow:hidden;}
+
+/* ── Pulse Marker Animation ── */
+.pulse-marker {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+/* Glowing core dot */
+.pulse-core {
+  position: absolute;
+  top: 0; left: 0;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  z-index: 2;
+  animation: coreGlow 2s ease-in-out infinite;
+}
+@keyframes coreGlow {
+  0%,100% { transform: scale(1);   filter: brightness(1)   drop-shadow(0 0 4px currentColor); }
+  50%      { transform: scale(1.25); filter: brightness(1.6) drop-shadow(0 0 10px currentColor); }
+}
+/* First expanding ring */
+.pulse-ring {
+  position: absolute;
+  top: -13px; left: -13px;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: ringOut 2s ease-out infinite;
+  z-index: 1;
+}
+/* Second ring — staggered */
+.pulse-ring2 {
+  position: absolute;
+  top: -13px; left: -13px;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  opacity: 0;
+  animation: ringOut 2s ease-out infinite;
+  animation-delay: 0.7s;
+  z-index: 1;
+}
+@keyframes ringOut {
+  0%   { transform: scale(0.2); opacity: 0.9; }
+  100% { transform: scale(2.2); opacity: 0;   }
+}
+.pulse-label {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-shadow: 0 0 6px rgba(0,0,0,0.9), 0 1px 3px rgba(0,0,0,1);
+  white-space: nowrap;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="ll-icon"><img src="assets/threatlens-logo.png" alt="ThreatLens"></div>
+      <h1>ThreatLens</h1>
+      <p>SOC COMMAND CENTER v2</p>
+    </div>
+    <div class="login-err" id="lerr"></div>
+    <form id="login-form">
+      <div class="field"><label>Username</label><input id="lu" type="text" placeholder="username" autocomplete="username" required></div>
+      <div class="field"><label>Password</label><input id="lp" type="password" placeholder="••••••••" autocomplete="current-password" required></div>
+      <button type="submit" class="btn btn-solid" style="width:100%;justify-content:center;padding:10px">INITIALIZE SESSION</button>
+    </form>
+  </div>
+</div>
+
+<div id="root" style="display:none">
+  <aside id="sidebar">
+    <div class="sb-logo">
+      <div class="sb-li"><img src="assets/threatlens-logo.png" alt="ThreatLens"></div>
+      <div><div class="sb-logo-text">ThreatLens</div><div class="sb-logo-sub">SOC PLATFORM</div></div>
+    </div>
+    <div id="nav-root" style="flex:1;overflow-y:auto;overflow-x:hidden"></div>
+    <div class="sb-user">
+      <div class="uavatar" id="ua-init">U</div>
+      <div class="uinfo"><div class="uname" id="ua-name">User</div><div class="urole" id="ua-role">role</div></div>
+      <button class="btn btn-sm btn-danger" onclick="App.logout()" title="Logout">⏻</button>
+    </div>
+  </aside>
+
+  <div id="main">
+    <header id="topbar">
+      <button class="tb-hamburger" onclick="App.toggleSidebar()">☰</button>
+      <div class="tb-title" id="tb-title">Command Center</div>
+      <div class="tb-right">
+        <div class="ws-dot" id="ws-dot" title="Live connection"></div>
+        <div class="tb-time" id="tb-time"></div>
+        <button class="nb" onclick="App.nav('approvals')" id="notif-btn" title="Approvals">
+          🔔<span class="nc hidden" id="nc">0</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="pages">
+
+      <!-- COMMAND CENTER -->
+      <div id="page-cc" class="page active">
+        <div class="page-header"><h2>Command Center</h2><p>Real-time threat operations</p></div>
+        <div class="kpi-grid" id="cc-kpis">
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">Total Incidents</div></div>
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">Open / Active</div></div>
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">Avg MTTR (hrs)</div></div>
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">FP Rate</div></div>
+        </div>
+        <div class="g2 mb">
+          <div class="card">
+            <div class="card-title">Top Attacking Countries</div>
+            <div id="top-countries" class="top-countries"></div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;text-align:center">
+              <div><div style="font-family:var(--sans);font-size:20px;font-weight:800;color:var(--critical)" id="cc-crit">-</div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em">Critical</div></div>
+              <div><div style="font-family:var(--sans);font-size:20px;font-weight:800;color:var(--high)" id="cc-high">-</div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em">High</div></div>
+              <div><div style="font-family:var(--sans);font-size:20px;font-weight:800;color:var(--medium)" id="cc-med">-</div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em">Medium</div></div>
+              <div><div style="font-family:var(--sans);font-size:20px;font-weight:800;color:var(--low)" id="cc-low">-</div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em">Low</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Recent Incidents</div>
+            <div class="tw"><table id="cc-tbl">
+              <thead><tr><th>#</th><th>Type</th><th>Severity</th><th>Status</th><th>Source IP</th></tr></thead>
+              <tbody></tbody>
+            </table></div>
+          </div>
+        </div>
+        <div class="card mb">
+          <div class="card-title">Kill Chain Heatmap</div>
+          <div id="cc-kc" style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:8px"></div>
+          <div style="display:flex;justify-content:space-between;margin-top:5px;font-size:9px;color:var(--text3)">
+            <span>Recon</span><span>Resource</span><span>Init Access</span><span>Execution</span><span>Lateral</span><span>C&amp;C</span><span>Impact</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Quick IP Lookup</div>
+          <div class="fc gap" style="margin-bottom:10px">
+            <input id="qi" placeholder="Enter IP or domain…" style="flex:1" onkeydown="if(event.key==='Enter')UI.quickAnalyze()">
+            <button class="btn btn-solid" onclick="UI.quickAnalyze()">Analyze</button>
+          </div>
+          <div id="qi-res" class="hidden"></div>
+        </div>
+      </div>
+
+      <!-- INCIDENTS -->
+      <div id="page-incidents" class="page">
+        <div class="page-header"><h2>Incidents</h2><p id="inc-sub">All incidents</p></div>
+        <div class="filter-row">
+          <input id="inc-q" placeholder="Search…">
+          <select id="inc-st"><option value="">All Statuses</option><option>open</option><option>contained</option><option>resolved</option><option>false_positive</option></select>
+          <select id="inc-sv"><option value="">All Severities</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select>
+          <button class="btn btn-solid" onclick="P.incidents.load(1)">Filter</button>
+          <div style="margin-left:auto" class="fc gap-sm">
+            <button class="btn btn-sm" onclick="P.incidents.page(-1)">‹</button>
+            <span class="t-dim" id="inc-pg" style="font-size:11px;line-height:30px">p.1</span>
+            <button class="btn btn-sm" onclick="P.incidents.page(1)">›</button>
+          </div>
+        </div>
+        <div class="card"><div class="tw"><table id="inc-tbl">
+          <thead><tr><th>#</th><th>Source IP</th><th>Alert Type</th><th>Severity</th><th>Status</th><th>Kill Chain</th><th>Assigned</th><th>Time</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div></div>
+      </div>
+
+      <!-- TIP SCANNER -->
+      <div id="page-tip" class="page">
+        <!-- Inner Tabs -->
+        <div class="nav-tabs" style="display:flex;height:40px;border-bottom:1px solid var(--border);margin-bottom:20px;">
+          <button class="nav-tab active" onclick="P.tip.showTab('analyze',this)">ANALYZE</button>
+          <button class="nav-tab" onclick="P.tip.showTab('bulk',this)">BULK SCAN</button>
+          <button class="nav-tab" onclick="P.tip.showTab('dashboard',this)">DASHBOARD</button>
+          <button class="nav-tab" onclick="P.tip.showTab('history',this)">HISTORY</button>
+        </div>
+
+        <div id="tip-tab-analyze" class="tip-tab-content">
+          <div class="hero" style="padding-top:10px;">
+            <div class="hero-title">Threat Intelligence Platform</div>
+            <h1 style="font-family:var(--sans);font-size:32px;font-weight:700;margin-bottom:8px">Analyze <span style="color:var(--cyan)">IP, Domain or Hash</span></h1>
+            <p style="color:var(--text2);font-size:14px;margin-bottom:30px">Powered by ThreatLens Intelligence</p>
+            <div class="search-box">
+              <input type="text" id="tip-t" placeholder="Enter IP, Domain or File Hash (MD5/SHA1/SHA256)"
+                onkeydown="if(event.key==='Enter')P.tip.scan()"/>
+              <button class="search-btn" id="search-btn" onclick="P.tip.scan()">Scan</button>
+            </div>
+          </div>
+
+          <div class="loading" id="tip-loading">
+            <p>SCANNING TARGET</p>
+            <div class="scan-line"></div>
+            <p>Querying ThreatLens Intelligence...</p>
+          </div>
+          
+          <div id="tip-res" class="results"></div>
+        </div>
+
+        <div id="tip-tab-bulk" class="tip-tab-content hidden">
+          <div class="bulk-wrap" style="max-width:800px;margin:20px auto">
+            <div style="margin-bottom:28px">
+              <h2 style="margin-bottom:4px">Bulk Scan</h2>
+              <p style="color:var(--text2);font-size:13px;font-family:var(--mono)">// Scan multiple IPs, domains, or hashes at once</p>
+            </div>
+            <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:28px">
+              <label style="font-size:11px;color:var(--text2);letter-spacing:2px;text-transform:uppercase;font-family:var(--mono);display:block;margin-bottom:10px">Enter targets (one per line)</label>
+              <textarea class="bulk-textarea" id="bulk-input" placeholder="1.2.3.4&#10;8.8.8.8&#10;example.com" style="width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:8px;padding:16px 20px;color:var(--text);font-family:var(--mono);font-size:13px;resize:vertical;outline:none;min-height:160px;transition:border-color 0.2s;"></textarea>
+              <div id="bulk-dropzone" style="margin-top:14px;border:1.5px dashed var(--border);border-radius:8px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;transition:border-color .15s" onclick="document.getElementById('bulk-file-input').click()">
+                <div style="display:flex;align-items:center;gap:12px">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <div>
+                    <div style="font-size:13px;color:var(--text)">Upload a file (.txt, .csv, .log)</div>
+                    <div style="font-size:11px;color:var(--text2);font-family:var(--mono)">IPs, domains, and hashes can be mixed together — they'll be auto-detected and sorted</div>
+                  </div>
+                </div>
+                <span id="bulk-file-name" style="font-size:11px;color:var(--cyan);font-family:var(--mono)"></span>
+              </div>
+              <input type="file" id="bulk-file-input" accept=".txt,.csv,.log,.tsv,text/plain,text/csv" style="display:none" onchange="P.tip.handleBulkUpload(this.files[0])">
+              <div class="fc gap" style="margin-top:14px">
+                <button class="search-btn" style="border-radius:6px;padding:12px 28px" onclick="P.tip.startBulkScan()">Start Bulk Scan</button>
+                <button class="btn" style="padding:12px 20px" onclick="P.tip.clearBulk()">Clear</button>
+                <span id="bulk-count" style="color:var(--text2);font-size:12px;font-family:var(--mono);margin-left:auto"></span>
+              </div>
+            </div>
+            <div id="bulk-results" style="display:none;margin-top:24px">
+              <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px 20px;margin-bottom:16px">
+                <div style="display:flex;justify-content:space-between;font-size:12px;font-family:var(--mono)">
+                  <span style="color:var(--text2)">SCANNING</span>
+                  <span id="bulk-prog-text" style="color:var(--cyan)">0 / 0</span>
+                </div>
+                <div style="height:8px;background:var(--bg3);border-radius:4px;overflow:hidden;margin-top:8px"><div id="bulk-prog-bar" style="height:100%;background:var(--cyan);border-radius:4px;transition:width 0.3s ease;width:0%"></div></div>
+              </div>
+              <div id="bulk-table-wrap"></div>
+              <button class="btn mt" id="bulk-export-btn" style="display:none" onclick="P.tip.exportBulkCSV()">↓ Export CSV</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tip-tab-dashboard" class="tip-tab-content hidden">
+          <div class="fc jb" style="margin-bottom:28px">
+            <div><h2>TIP Dashboard</h2><p class="t-dim">Global threat telemetry and lookup statistics</p></div>
+            <div class="fc gap">
+              <button class="btn" onclick="P.tip.loadDashboard()">↻ Refresh</button>
+            </div>
+          </div>
+          <!-- KPIs -->
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;">
+            <div class="card" style="border-bottom:3px solid var(--cyan)">
+              <div style="font-size:32px;font-weight:700;font-family:var(--mono);color:var(--cyan)" id="stat-today">-</div>
+              <div style="font-size:11px;color:var(--text2);letter-spacing:2px;text-transform:uppercase;font-family:var(--mono);margin-top:6px">Incidents Today</div>
+            </div>
+            <div class="card" style="border-bottom:3px solid var(--critical)">
+              <div style="font-size:32px;font-weight:700;font-family:var(--mono);color:var(--critical)" id="stat-critical">-</div>
+              <div style="font-size:11px;color:var(--text2);letter-spacing:2px;text-transform:uppercase;font-family:var(--mono);margin-top:6px">Critical Today</div>
+            </div>
+            <div class="card" style="border-bottom:3px solid var(--high)">
+              <div style="font-size:32px;font-weight:700;font-family:var(--mono);color:var(--high)" id="stat-high">-</div>
+              <div style="font-size:11px;color:var(--text2);letter-spacing:2px;text-transform:uppercase;font-family:var(--mono);margin-top:6px">High Today</div>
+            </div>
+            <div class="card" style="border-bottom:3px solid var(--low)">
+              <div style="font-size:32px;font-weight:700;font-family:var(--mono);color:var(--low)" id="stat-total">-</div>
+              <div style="font-size:11px;color:var(--text2);letter-spacing:2px;text-transform:uppercase;font-family:var(--mono);margin-top:6px">Total Scans</div>
+            </div>
+          </div>
+          <!-- Map + Top Countries -->
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px;">
+            <div class="card" style="padding:0;overflow:hidden">
+              <div style="padding:20px 20px 10px 20px">
+                <div class="fc jb"><div><div class="card-title" style="margin:0;color:var(--cyan)">Threat Origin Map</div><div style="font-size:10px;color:var(--text2);font-family:var(--mono)">HIGH & CRITICAL threats</div></div></div>
+              </div>
+              <div id="threat-map" style="height:300px;background:#0a0e1a"></div>
+            </div>
+            <div class="card">
+              <div class="fc jb mb"><div><div class="card-title" style="margin:0">Top Origins</div><div style="font-size:10px;color:var(--text2);font-family:var(--mono)">By threat count</div></div></div>
+              <div id="tip-top-countries"><div class="t-dim" style="font-size:12px;font-family:var(--mono)">Loading...</div></div>
+            </div>
+          </div>
+          <!-- Severity + Recent -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+            <div class="card">
+              <div class="fc jb mb"><div><div class="card-title" style="margin:0">Severity Distribution</div><div style="font-size:10px;color:var(--text2);font-family:var(--mono)">All time</div></div></div>
+              <div id="tip-sev-bars"></div>
+            </div>
+            <div class="card">
+              <div class="fc jb mb"><div><div class="card-title" style="margin:0">Recent Incidents</div><div style="font-size:10px;color:var(--text2);font-family:var(--mono)">Last 5</div></div></div>
+              <div id="tip-recent-incidents"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tip-tab-history" class="tip-tab-content hidden">
+          <div class="fc jb" style="margin-bottom:20px">
+            <h2>Lookup History</h2>
+            <button class="btn" onclick="P.tip.exportHistoryCSV()">↓ Export CSV</button>
+          </div>
+          <div class="fc gap mb">
+            <input type="text" id="history-search" placeholder="Search by IP or domain..." style="flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:10px 16px;color:var(--text);font-family:var(--mono);font-size:13px;outline:none;" oninput="P.tip.filterHistory()"/>
+            <select id="history-filter" style="background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:10px 14px;color:var(--text);font-family:var(--mono);font-size:12px;outline:none;" onchange="P.tip.filterHistory()">
+              <option value="">All Severities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
+          <div id="history-content"><div class="card" style="text-align:center;padding:40px;color:var(--text2)">Loading...</div></div>
+        </div>
+      </div>
+
+
+      <!-- APPROVALS -->
+      <div id="page-approvals" class="page">
+        <div class="page-header"><h2>Approvals</h2><p>Pending actions requiring authorization</p></div>
+        <div id="appr-list"></div>
+      </div>
+
+      <!-- ASSETS -->
+      <div id="page-assets" class="page">
+        <div class="page-header fc jb" style="padding-bottom:14px">
+          <div><h2>Asset Registry</h2><p>Critical asset inventory</p></div>
+          <button class="btn btn-solid" onclick="UI.assetModal()">+ Add Asset</button>
+        </div>
+        <div class="kpi-grid" id="asset-kpis" style="margin-bottom:16px"></div>
+        <div class="card"><div class="tw"><table id="asset-tbl">
+          <thead><tr><th>Hostname</th><th>IP</th><th>Type</th><th>Criticality</th><th>Owner</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div></div>
+      </div>
+
+      <!-- SHIFTS -->
+      <div id="page-shifts" class="page">
+        <div class="page-header"><h2>Shift Management</h2><p>Handovers and status tracking</p></div>
+        <div class="g2 mb">
+          <div class="card">
+            <div class="card-title">Current Shift</div>
+            <div id="shift-cur" class="t-dim mb">Loading…</div>
+            <button class="btn btn-solid" id="shift-btn" onclick="P.shifts.toggle()">Start Shift</button>
+          </div>
+          <div class="card">
+            <div class="card-title">Handover Notes</div>
+            <textarea id="shift-notes" placeholder="Notes for incoming analyst…" style="height:80px"></textarea>
+            <button class="btn btn-sm mt" onclick="P.shifts.saveNotes()">Save Notes</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Shift History</div>
+          <div class="tw"><table id="shift-tbl">
+            <thead><tr><th>Analyst</th><th>Start</th><th>End</th><th>Duration</th><th>Notes</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- ANALYTICS -->
+      <div id="page-analytics" class="page">
+        <div class="page-header"><h2>Analytics</h2><p>Security metrics and operational intelligence</p></div>
+        <div class="kpi-grid mb" id="an-kpis">
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">Avg MTTR</div></div>
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">FP Rate</div></div>
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">SLA Compliance</div></div>
+          <div class="card kpi"><div class="sk" style="height:36px;margin-bottom:6px"></div><div class="kpi-label">Automation %</div></div>
+        </div>
+        <div class="g2 mb">
+          <div class="card"><div class="card-title">MITRE Coverage</div><div id="mitre-hm" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px"></div></div>
+          <div class="card"><div class="card-title">SLA Breakdown</div><div id="sla-bars" style="margin-top:8px"></div></div>
+        </div>
+        <div class="card"><div class="card-title">Severity Distribution</div><div id="sev-bars" style="margin-top:12px"></div></div>
+      </div>
+
+      <!-- GRC -->
+      <div id="page-grc" class="page">
+        <div class="page-header fc jb" style="padding-bottom:14px">
+          <div><h2>GRC &amp; Compliance</h2><p>Governance, risk, and compliance — populated automatically from ThreatLens n8n workflow</p></div>
+          <div class="fc gap">
+            <button class="btn" onclick="UI.grcModal()">+ Manual Entry</button>
+            <button class="btn btn-solid" id="grc-export-all-btn" onclick="GRC.exportAll()">↓ Export All</button>
+          </div>
+        </div>
+
+        <!-- GRC KPI strip -->
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px" id="grc-kpi-strip">
+          <div class="card kpi"><div class="kpi-val" id="gkpi-risk" style="color:var(--high)">—</div><div class="kpi-label">Open Risks</div></div>
+          <div class="card kpi"><div class="kpi-val" id="gkpi-pol" style="color:var(--medium)">—</div><div class="kpi-label">Policy Violations</div></div>
+          <div class="card kpi"><div class="kpi-val" id="gkpi-aud" style="color:var(--cyan)">—</div><div class="kpi-label">Audit Findings</div></div>
+          <div class="card kpi"><div class="kpi-val" id="gkpi-crit" style="color:var(--critical)">—</div><div class="kpi-label">Critical Risk Score</div></div>
+        </div>
+
+        <!-- Tabs -->
+        <div style="display:flex;border-bottom:1px solid var(--border);margin-bottom:16px;gap:0">
+          <button class="grc-tab active" data-tab="risks" onclick="GRC.switchTab('risks',this)">⚠️ Risk Register</button>
+          <button class="grc-tab" data-tab="violations" onclick="GRC.switchTab('violations',this)">🚫 Policy Violations</button>
+          <button class="grc-tab" data-tab="findings" onclick="GRC.switchTab('findings',this)">🔍 Audit Findings</button>
+        </div>
+
+        <!-- Risk Register -->
+        <div id="grc-panel-risks" class="grc-panel">
+          <div class="fc jb" style="margin-bottom:12px">
+            <div class="fc gap">
+              <input id="grc-risk-q" placeholder="Filter risks…" oninput="GRC.filterTable('risk')" style="max-width:200px">
+              <select id="grc-risk-rating" onchange="GRC.filterTable('risk')" style="max-width:150px">
+                <option value="">All Ratings</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option>
+              </select>
+              <select id="grc-risk-status" onchange="GRC.filterTable('risk')" style="max-width:150px">
+                <option value="">All Statuses</option><option>OPEN</option><option>MITIGATED</option><option>ACCEPTED</option>
+              </select>
+            </div>
+            <button class="btn btn-sm" onclick="GRC.exportPanel('risks')">↓ Export Risks</button>
+          </div>
+          <div class="card"><div class="tw"><table id="grc-risk-tbl">
+            <thead><tr><th>ID</th><th>Incident</th><th>Control Domain</th><th>Failed Control</th><th>Regulation</th><th>L</th><th>I</th><th>Score</th><th>Rating</th><th>Status</th><th>Created</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div></div>
+        </div>
+
+        <!-- Policy Violations -->
+        <div id="grc-panel-violations" class="grc-panel hidden">
+          <div class="fc jb" style="margin-bottom:12px">
+            <div class="fc gap">
+              <input id="grc-pol-q" placeholder="Filter violations…" oninput="GRC.filterTable('pol')" style="max-width:200px">
+              <select id="grc-pol-sev" onchange="GRC.filterTable('pol')" style="max-width:150px">
+                <option value="">All Severities</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option>
+              </select>
+              <select id="grc-pol-status" onchange="GRC.filterTable('pol')" style="max-width:180px">
+                <option value="">All Statuses</option><option>NEEDS_SOC_VERIFICATION</option><option>CONFIRMED</option><option>DISMISSED</option>
+              </select>
+            </div>
+            <button class="btn btn-sm" onclick="GRC.exportPanel('violations')">↓ Export Violations</button>
+          </div>
+          <div class="card"><div class="tw"><table id="grc-pol-tbl">
+            <thead><tr><th>ID</th><th>Incident</th><th>Policy</th><th>Violation Type</th><th>Subject</th><th>Regulation</th><th>Severity</th><th>Status</th><th>Created</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div></div>
+        </div>
+
+        <!-- Audit Findings -->
+        <div id="grc-panel-findings" class="grc-panel hidden">
+          <div class="fc jb" style="margin-bottom:12px">
+            <div class="fc gap">
+              <input id="grc-aud-q" placeholder="Filter findings…" oninput="GRC.filterTable('aud')" style="max-width:200px">
+              <select id="grc-aud-risk" onchange="GRC.filterTable('aud')" style="max-width:150px">
+                <option value="">All Risk Levels</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option>
+              </select>
+              <select id="grc-aud-status" onchange="GRC.filterTable('aud')" style="max-width:150px">
+                <option value="">All Statuses</option><option>OPEN</option><option>IN_REMEDIATION</option><option>CLOSED</option>
+              </select>
+            </div>
+            <button class="btn btn-sm" onclick="GRC.exportPanel('findings')">↓ Export Findings</button>
+          </div>
+          <div class="card"><div class="tw"><table id="grc-aud-tbl">
+            <thead><tr><th>ID</th><th>Incident</th><th>Asset</th><th>Description</th><th>Discovered Via</th><th>Regulation</th><th>Risk Level</th><th>Recommendation</th><th>Status</th><th>Created</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div></div>
+        </div>
+      </div>
+
+      <!-- AUDIT -->
+      <div id="page-audit" class="page">
+        <div class="page-header"><h2>Audit Trail</h2><p>Complete system and user action log</p></div>
+        <div class="filter-row">
+          <input id="aud-u" placeholder="Filter by user…">
+          <select id="aud-a"><option value="">All Actions</option><option value="login">Login</option><option value="status_change">Status Change</option><option value="note_added">Note Added</option></select>
+          <button class="btn btn-solid" onclick="P.audit.load()">Filter</button>
+        </div>
+        <div class="card"><div class="tw"><table id="aud-tbl">
+          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+          <tbody></tbody>
+        </table></div></div>
+      </div>
+      <!-- ADMIN -->
+      <div id="page-admin" class="page">
+        <div class="page-header"><h2>Administration</h2><p>Users, API keys, and system configuration</p></div>
+        <div class="g2 mb">
+          <div class="card">
+            <div class="card-title fc jb" style="margin-bottom:14px">
+              <span>Users</span><button class="btn btn-sm btn-solid" onclick="UI.userModal()">+ Create</button>
+            </div>
+            <div class="tw"><table id="users-tbl">
+              <thead><tr><th>Username</th><th>Role</th><th>Status</th></tr></thead>
+              <tbody></tbody>
+            </table></div>
+          </div>
+          <div class="card">
+            <div class="card-title">API Keys</div>
+            <div class="field"><label>VirusTotal</label><input type="password" id="kv" placeholder="••••"></div>
+            <div class="field"><label>AbuseIPDB</label><input type="password" id="ka" placeholder="••••"></div>
+            <div class="field"><label>Shodan</label><input type="password" id="ks" placeholder="••••"></div>
+            <div class="field"><label>GreyNoise</label><input type="password" id="kg" placeholder="••••"></div>
+            <button class="btn btn-solid" onclick="P.admin.saveKeys()">Save Keys</button>
+          </div>
+        </div>
+        <div class="g2">
+          <div class="card">
+            <div class="card-title">Custom Sources</div>
+            <div class="field"><label>Name</label><input id="cs-n" placeholder="Intel Feed Name"></div>
+            <div class="field"><label>URL</label><input id="cs-u" placeholder="https://api.example.com/v1/ip/{ip}"></div>
+            <div class="field"><label>Auth Header</label><input id="cs-a" placeholder="Authorization: Bearer KEY"></div>
+            <button class="btn btn-solid" onclick="P.admin.addSource()">Add Source</button>
+            <div class="tw mt"><table id="src-tbl">
+              <thead><tr><th>Name</th><th>URL</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Malicious Indicator DB</div>
+            <div class="row2">
+              <div class="field"><label>Indicator</label><input id="mi" placeholder="IP / Domain / Hash"></div>
+              <div class="field"><label>Type</label><select id="mt"><option value="ip">IP</option><option value="domain">Domain</option><option value="hash">Hash</option></select></div>
+            </div>
+            <div class="field"><label>Reason</label><input id="mr" placeholder="Why is this malicious?"></div>
+            <button class="btn btn-solid" onclick="P.admin.addMal()">Add to DB</button>
+            <div class="tw mt"><table id="mal-tbl">
+              <thead><tr><th>Indicator</th><th>Type</th><th>Reason</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table></div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /pages -->
+  </div><!-- /main -->
+</div><!-- /root -->
+
+<div id="modal-ov">
+  <div class="modal-box" id="modal-box">
+    <div class="modal-head">
+      <h3 id="modal-title">Dialog</h3>
+      <button class="modal-close" onclick="Modal.close()">×</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<div id="toast-root"></div>
+
+<script>
+'use strict';
+// ── Config ─────────────────────────────────────────────────────────────
+const CFG={API:'',ADMIN_KEY:'threatlens2024',N8N:window.THREATLENS_N8N_URL||'http://localhost:5678',WS_BASE:1000,WS_MAX:30000};
+const ROLE_LEVEL={analyst:1,soc_lead:2,grc_analyst:2,soc_manager:4,grc_manager:4,ciso:6};
+const SEV_COL={CRITICAL:'var(--critical)',HIGH:'var(--high)',MEDIUM:'var(--medium)',LOW:'var(--low)'};
+
+// ── State ──────────────────────────────────────────────────────────────
+const S={user:null,token:null,ws:null,wsRetry:CFG.WS_BASE,mapInst:null,bulkCtrl:null,incPage:1,bulkResults:[]};
+
+// ── HTTP — proper error handling (javascript-pro skill) ─────────────────
+const Http={
+  hdr(admin=false){
+    const h={'Content-Type':'application/json'};
+    if(S.token)h['Authorization']='Bearer '+S.token;
+    if(admin)  h['x-admin-key']=CFG.ADMIN_KEY;
+    return h;
+  },
+  async req(method,path,body,{admin=false,signal}={}){
+    const opts={method,headers:this.hdr(admin),signal};
+    if(body)opts.body=JSON.stringify(body);
+    const res=await fetch(CFG.API+path,opts);
+    if(!res.ok){
+      let msg=`HTTP ${res.status}`;
+      try{const e=await res.json();msg=e.detail||e.message||e.error||msg;}catch(je){/* response not JSON */}
+      throw new Error(msg);
+    }
+    const ct=res.headers.get('content-type')||'';
+    return ct.includes('json')?res.json():null;
+  },
+  get(p,o){return this.req('GET',p,null,o);},
+  post(p,b,o){return this.req('POST',p,b,o);},
+  patch(p,b,o){return this.req('PATCH',p,b,o);},
+  del(p,o){return this.req('DELETE',p,null,o);}
+};
+
+// ── Toast ──────────────────────────────────────────────────────────────
+const Toast={
+  show(msg,type='info',dur=4200){
+    const root=document.getElementById('toast-root');
+    const el=document.createElement('div');
+    el.className=`toast ${type}`;
+    el.innerHTML=`<span style="flex:1">${msg}</span><span onclick="this.parentElement.remove()" style="cursor:pointer;color:var(--text3);font-size:16px">×</span>`;
+    root.appendChild(el);
+    setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),300);},dur);
+  },
+  err(m){this.show(m,'err');},
+  ok(m){this.show(m,'ok');},
+  warn(m){this.show(m,'warn');}
+};
+
+// ── Modal ──────────────────────────────────────────────────────────────
+const Modal={
+  open(title,html,wide=false){
+    document.getElementById('modal-title').textContent=title;
+    document.getElementById('modal-body').innerHTML=html;
+    document.getElementById('modal-box').classList.toggle('wide',wide);
+    document.getElementById('modal-ov').classList.add('open');
+  },
+  close(){document.getElementById('modal-ov').classList.remove('open');document.getElementById('modal-body').innerHTML='';}
+};
+document.getElementById('modal-ov').addEventListener('click',e=>{if(e.target===e.currentTarget)Modal.close();});
+
+// ── Helpers ────────────────────────────────────────────────────────────
+function badge(val,forceClass){
+  const cls=(forceClass||val||'').toLowerCase().replace(/ /g,'-');
+  return `<span class="badge b-${cls}">${(val||'—').toUpperCase()}</span>`;
+}
+function kcCol(d){return d>=77?'var(--critical)':d>=46?'var(--high)':d>=23?'var(--medium)':'var(--low)';}
+function timeAgo(ts){
+  if(!ts)return'—';
+  const m=Math.floor((Date.now()-new Date(ts))/60000);
+  if(m<60)return m+'m ago';
+  if(m<1440)return Math.floor(m/60)+'h ago';
+  return Math.floor(m/1440)+'d ago';
+}
+function fmtD(ts){return ts?new Date(ts).toLocaleString():'—';}
+function hasRole(r){return(ROLE_LEVEL[S.user?.role]||0)>=(ROLE_LEVEL[r]||99);}
+function sk(h='12px'){return`<div class="sk" style="height:${h};border-radius:3px"></div>`;}
+function skRow(cols){return`<tr>${Array(cols).fill(`<td>${sk()}</td>`).join('')}</tr>`;}
+function skRows(tbody,r=5,c=5){const el=document.querySelector(`#${tbody} tbody`);if(el)el.innerHTML=Array(r).fill(skRow(c)).join('');}
+function empty(cols,msg){return`<tr><td colspan="${cols}"><div class="empty"><div class="empty-icon">📭</div>${msg||'No data'}</div></td></tr>`;}
+function jv(obj,d=0){
+  if(typeof obj==='string')return`<span class="jv-str">"${obj}"</span>`;
+  if(typeof obj==='number')return`<span class="jv-num">${obj}</span>`;
+  if(typeof obj==='boolean')return`<span class="jv-bool">${obj}</span>`;
+  if(obj===null)return`<span class="jv-null">null</span>`;
+  if(Array.isArray(obj)){
+    if(!obj.length)return'[]';
+    const p='&nbsp;'.repeat((d+1)*4);
+    return'[<br>'+obj.map(v=>p+jv(v,d+1)).join(',<br>')+'<br>'+'&nbsp;'.repeat(d*4)+']';
+  }
+  if(typeof obj==='object'){
+    const keys=Object.keys(obj);if(!keys.length)return'{}';
+    const p='&nbsp;'.repeat((d+1)*4);
+    return'{<br>'+keys.map(k=>`${p}<span class="jv-key">"${k}"</span>: ${jv(obj[k],d+1)}`).join(',<br>')+'<br>'+'&nbsp;'.repeat(d*4)+'}';
+  }
+  return String(obj);
+}
+
+// ── Clock ──────────────────────────────────────────────────────────────
+setInterval(()=>{const el=document.getElementById('tb-time');if(el)el.textContent=new Date().toLocaleTimeString('en-GB');},1000);
+
+// ── WebSocket — exponential backoff (javascript-pro skill) ─────────────
+const WS={
+  connect(){
+    if(!S.token)return;
+    const proto=location.protocol==='https:'?'wss:':'ws:';
+    const ws=new WebSocket(`${proto}//${location.host}/ws?token=${S.token}`);
+    ws.onopen=()=>{S.wsRetry=CFG.WS_BASE;document.getElementById('ws-dot').classList.add('on');};
+    ws.onclose=()=>{
+      document.getElementById('ws-dot').classList.remove('on');
+      S.wsRetry=Math.min(S.wsRetry*2,CFG.WS_MAX);
+      setTimeout(()=>WS.connect(),S.wsRetry);
+    };
+    ws.onerror=(e)=>{console.warn("[WS] error",e);ws.close();};
+    ws.onmessage=e=>{
+      try{
+        const msg=JSON.parse(e.data);
+        if(msg.type==='incident_new'){
+          Toast.err(`🚨 New incident: ${msg.data?.alert_type||''} (${msg.data?.severity||'?'})`);
+          if(document.getElementById('page-cc').classList.contains('active'))P.cc.load();
+          if(document.getElementById('page-incidents').classList.contains('active'))P.incidents.load(S.incPage);
+        }
+        if(msg.type==='approval_new'){Toast.warn(`✅ Approval needed: ${msg.data?.type||''}`);Nav.updateBadge();}
+      }catch(e){console.debug("[WS] message parse error:",e.message);}
+    };
+    S.ws=ws;
+  }
+};
+
+const NAV=[
+  {id:'cc',     icon:'🎯',label:'Command Center',  min:'analyst'},
+  {id:'incidents',icon:'📋',label:'Incidents',     min:'analyst',badge:true},
+  {id:'tip',    icon:'🔍',label:'TIP Scanner',     min:'analyst'},
+  {id:'approvals',icon:'✅',label:'Approvals',     min:'soc_lead',badge:true},
+  {id:'assets', icon:'🏗️',label:'Assets',          min:'soc_manager'},
+  {id:'shifts', icon:'🔄',label:'Shifts',          min:'soc_lead'},
+  {id:'analytics',icon:'📊',label:'Analytics',     min:'soc_manager'},
+  {id:'grc',    icon:'⚖️',label:'GRC',             min:'grc_analyst'},
+  {id:'audit',  icon:'📜',label:'Audit Trail',     min:'soc_lead'},
+  {id:'admin',  icon:'⚙️',label:'Admin',           min:'ciso'},
+];
+const Nav={
+  current: null,
+  build(){
+    const root=document.getElementById('nav-root');
+    root.innerHTML='';
+    NAV.forEach(p=>{
+      if(!hasRole(p.min))return;
+      const d=document.createElement('div');
+      d.className='nav-i';d.id='nav-'+p.id;d.dataset.page=p.id;
+      d.innerHTML=`<span class="nav-icon">${p.icon}</span><span>${p.label}</span>`;
+      if(p.badge)d.innerHTML+=`<span class="nav-badge hidden" id="badge-${p.id}">0</span>`;
+      d.onclick=()=>App.nav(p.id);
+      root.appendChild(d);
+    });
+  },
+  activate(id){
+    document.querySelectorAll('.nav-i').forEach(n=>n.classList.remove('active'));
+    const el=document.getElementById('nav-'+id);if(el)el.classList.add('active');
+    const pg=NAV.find(p=>p.id===id);
+    document.getElementById('tb-title').textContent=pg?.label||id;
+  },
+  async updateBadge(){
+    if(!hasRole('soc_lead'))return;
+    try{
+      const arr=await Http.get('/approvals?status=pending');
+      const n=Array.isArray(arr)?arr.length:0;
+      ['badge-approvals','nc'].forEach(id=>{
+        const el=document.getElementById(id);
+        if(el){el.textContent=n;el.classList.toggle('hidden',n===0);}
+      });
+    }catch(e){console.debug("[Nav] badge update error:",e.message);}
+  }
+};
+
+// ── App ────────────────────────────────────────────────────────────────
+const App={
+  async init(){
+    S.token=localStorage.getItem('tl_token');
+    if(S.token){
+      try{S.user=await Http.get('/auth/me');this._boot();return;}
+      catch(_){S.token=null;localStorage.removeItem('tl_token');}
+    }
+    document.getElementById('login-screen').style.display='flex';
+  },
+  _boot(){
+    document.getElementById('login-screen').style.display='none';
+    document.getElementById('root').style.display='flex';
+    const u=S.user;
+    document.getElementById('ua-init').textContent=(u.display_name||u.username||'U')[0].toUpperCase();
+    document.getElementById('ua-name').textContent=u.display_name||u.username;
+    document.getElementById('ua-role').textContent=(u.role||'').replace('_',' ').toUpperCase();
+    Nav.build();WS.connect();Nav.updateBadge();this.nav('cc');
+    setInterval(()=>{if(document.getElementById('page-cc').classList.contains('active'))P.cc.load();},30000);
+    setInterval(()=>Nav.updateBadge(),60000);
+  },
+  nav(id){
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    const el=document.getElementById('page-'+id);if(!el)return;
+    el.classList.add('active');Nav.activate(id);
+    Nav.current = id;
+    const loaders={cc:()=>P.cc.load(),incidents:()=>P.incidents.load(1),approvals:()=>P.appr.load(),assets:()=>P.assets.load(),shifts:()=>P.shifts.load(),analytics:()=>P.analytics.load(),grc:()=>P.grc.load(),audit:()=>P.audit.load(),tip:()=>P.tip.showTab('analyze', document.querySelector('#page-tip .nav-tab')),admin:()=>P.admin.load()};
+    loaders[id]?.();
+  },
+  toggleSidebar(){document.getElementById('sidebar').classList.toggle('col');},
+  logout(){if(S.ws)S.ws.close();localStorage.removeItem('tl_token');location.reload();}
+};
+
+// ── Login ──────────────────────────────────────────────────────────────
+document.getElementById('login-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const btn=e.target.querySelector('button[type="submit"]');
+  const errEl=document.getElementById('lerr');
+  errEl.style.display='none';btn.disabled=true;btn.textContent='…';
+  try{
+    const res=await Http.post('/auth/login',{username:document.getElementById('lu').value,password:document.getElementById('lp').value});
+    S.token=res.token;S.user=res.user;
+    localStorage.setItem('tl_token',res.token);
+    App._boot();
+  }catch(err){
+    errEl.textContent=err.message||'Login failed';errEl.style.display='block';
+    btn.disabled=false;btn.textContent='INITIALIZE SESSION';
+  }
+});
+
+// ── Top Attacking Countries ──────────────────────────────────────────
+const TopCountries={
+  render(arr){
+    const el=document.getElementById('top-countries');if(!el)return;
+    const list=(arr||[]).slice(0,10);
+    if(!list.length){el.innerHTML='<div class="t-dim" style="font-size:12px;padding:10px 0">No high/critical activity yet</div>';return;}
+    const max=Math.max(...list.map(c=>c.count),1);
+    el.innerHTML=list.map((c,i)=>{
+      const col=c.worst==='CRITICAL'?'var(--critical)':'var(--high)';
+      const pct=Math.round((c.count/max)*100);
+      return`<div class="tc-item" title="${c.critical} critical, ${c.high} high">
+        <div class="tc-rank">${i+1}</div>
+        <div class="tc-body">
+          <div class="tc-top"><span class="tc-name">${c.country}</span><span class="tc-count">${c.count}</span></div>
+          <div class="tc-track"><div class="tc-fill" style="width:${pct}%;background:${col}"></div></div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+};
+
+// ── PAGES ──────────────────────────────────────────────────────────────
+const P={
+
+cc:{
+  async load(){
+    // Promise.allSettled — one failure doesn't block others (javascript-pro skill)
+    const[dashR,statR,incR]=await Promise.allSettled([Http.get('/analytics/dashboard'),Http.get('/stats'),Http.get('/incidents?limit=10')]);
+    if(dashR.status==='fulfilled'){
+      const d=dashR.value;
+      document.getElementById('cc-kpis').innerHTML=
+        [{v:d.total_incidents??0,l:'Total Incidents',c:'var(--cyan)'},{v:d.open_incidents??0,l:'Open / Active',c:'var(--critical)'},{v:(d.avg_mttr_hours||0).toFixed(1),l:'Avg MTTR (hrs)',c:'var(--medium)'},{v:(d.fp_rate_percent||0).toFixed(1)+'%',l:'FP Rate',c:(d.fp_rate_percent||0)>30?'var(--high)':'var(--low)'}]
+        .map(({v,l,c})=>`<div class="card kpi"><div class="kpi-val" style="color:${c}">${v}</div><div class="kpi-label">${l}</div></div>`).join('');
+    }
+    if(statR.status==='fulfilled'){
+      const s=statR.value?.severity_today||{};
+      ['crit','high','med','low'].forEach((id,i)=>{const el=document.getElementById('cc-'+id);if(el)el.textContent=[s.CRITICAL,s.HIGH,s.MEDIUM,s.LOW][i]??0;});
+      TopCountries.render(statR.value?.top_countries);
+    }
+    if(incR.status==='fulfilled'){
+      const arr=(incR.value?.data||incR.value||[]).slice(0,8);
+      const tb=document.querySelector('#cc-tbl tbody');
+      tb.innerHTML=arr.length?arr.map(i=>`<tr style="cursor:pointer" onclick="UI.viewInc(${i.id})"><td class="tdm">${i.alert_id||'#'+i.id}</td><td style="font-size:11px">${i.alert_type||'—'}</td><td>${badge(i.severity)}</td><td>${badge(i.status)}</td><td class="mono t-dim" style="font-size:11px">${i.source_ip||'—'}</td></tr>`).join(''):empty(5,'No incidents');
+      const stages=['Recon','Resource','Init','Exec','Lateral','C&C','Impact'];
+      document.getElementById('cc-kc').innerHTML=stages.map((_,i)=>{
+        const cnt=arr.filter(inc=>{const d=inc.kill_chain_depth||0;return Math.floor(d/100*7)===i;}).length;
+        const alpha=cnt>0?.2+cnt*.12:.06;
+        const col=i>=5?`rgba(255,23,68,${alpha})`:i>=4?`rgba(255,109,0,${alpha})`:i>=2?`rgba(255,171,0,${alpha})`:`rgba(0,212,255,${alpha})`;
+        return`<div style="background:${col};border:1px solid rgba(255,255,255,.05);border-radius:4px;padding:8px 4px;text-align:center;font-size:10px;color:var(--text2)" title="${stages[i]}: ${cnt}">${cnt>0?`<b style="color:var(--text)">${cnt}</b>`:''}</div>`;
+      }).join('');
+    }
+  }
+},
+
+incidents:{
+  async load(page=1){
+    S.incPage=page;
+    const q=document.getElementById('inc-q')?.value||'';
+    const st=document.getElementById('inc-st')?.value||'';
+    const sv=document.getElementById('inc-sv')?.value||'';
+    let url=`/incidents?page=${page}&limit=20`;
+    if(st)url+=`&status=${st}`;if(sv)url+=`&severity=${sv}`;
+    skRows('inc-tbl',8,9);
+    try{
+      const data=await Http.get(url);
+      const arr=data?.data||data||[];
+      document.getElementById('inc-sub').textContent=`${data?.total??arr.length} incidents — page ${page}`;
+      document.getElementById('inc-pg').textContent=`p.${page}`;
+      const tb=document.querySelector('#inc-tbl tbody');
+      if(!arr.length){tb.innerHTML=empty(9,'No incidents match your filters');return;}
+      tb.innerHTML=arr.map(i=>{
+        const d=i.kill_chain_depth||0;
+        const kc=`<div class="kc-track" style="width:60px"><div class="kc-fill" style="width:${d}%;background:${kcCol(d)}"></div></div><div style="font-size:9px;color:var(--text3)">${d}%</div>`;
+        const canRb=i.status==='contained'&&hasRole('soc_lead');
+        return`<tr>
+          <td class="tdm">${i.alert_id||'#'+i.id}</td>
+          <td class="mono t-dim" style="font-size:11px">${i.source_ip||'—'}</td>
+          <td style="font-size:11px">${i.alert_type||'—'}</td>
+          <td>${badge(i.severity)}</td>
+          <td>${badge(i.status)}</td>
+          <td>${kc}</td>
+          <td style="font-size:11px;color:var(--text2)">${i.assigned_to||'—'}</td>
+          <td style="font-size:11px;color:var(--text3)">${timeAgo(i.created_at)}</td>
+          <td><div class="fc gap-sm">
+            <button class="btn btn-sm" onclick="UI.viewInc(${i.id})">View</button>
+            ${canRb?`<button class="btn btn-sm" style="border-color:rgba(0,212,255,.3)" onclick="UI.rollbackModal(${i.id})">↩</button>`:''}
+          </div></td>
+        </tr>`;
+      }).join('');
+    }catch(err){document.querySelector('#inc-tbl tbody').innerHTML=empty(9,'Error: '+err.message);Toast.err('Load failed: '+err.message);}
+  },
+  page(dir){const n=S.incPage+dir;if(n<1)return;this.load(n);}
+},
+
+tip:{
+  showTab(tabId, btn){
+    document.querySelectorAll('#page-tip .tip-tab-content').forEach(el=>el.classList.add('hidden'));
+    document.querySelectorAll('#page-tip .nav-tab').forEach(t=>t.classList.remove('active'));
+    document.getElementById('tip-tab-'+tabId).classList.remove('hidden');
+    if(btn)btn.classList.add('active');
+    
+    if(tabId==='history') this.loadHistory();
+    if(tabId==='dashboard') this.loadDashboard();
+  },
+
+  async scan(){
+    const t=(document.getElementById('tip-t')?.value||'').trim();
+    if(!t){Toast.warn('Enter a target');return;}
+    const res=document.getElementById('tip-res');
+    const loading=document.getElementById('tip-loading');
+    const btn=document.getElementById('search-btn');
+    btn.disabled=true;
+    res.classList.remove('show');
+    loading.classList.add('show');
+    
+    try{
+      const data=await Http.post('/analyze/ip',{ip:t});
+      
+      const sc=data.threat_score||0;
+      const color=sc>=80?'var(--critical)':sc>=50?'var(--high)':sc>=20?'var(--medium)':'var(--low)';
+      
+      const inds=(data.indicators||[]).map(i=>`<span class="indicator ${i.includes('No active')?'ok':i.includes('auto-blocked')?'warn':''}">${i}</span>`).join('') || '<span class="indicator ok">No active threats detected</span>';
+      
+      const TACTIC_COLORS = { 'Reconnaissance':'#00bcd4','Resource Development':'#8e6fd1','Initial Access':'#ff6d00','Command and Control':'#ff1744','Credential Access':'#e91e8c','Impact':'#d50000' };
+      const mitre=(data.mitre_techniques||[]).map(t=>{
+        const c=TACTIC_COLORS[t.tactic]||'var(--medium)';
+        return `<div title="${t.reason.replace(/"/g,'&quot;')}" style="border:1px solid ${c}55;background:${c}15;border-radius:8px;padding:10px 14px;min-width:180px;cursor:help">
+          <div class="fc gap-sm" style="margin-bottom:4px">
+            <span class="mono" style="font-weight:700;font-size:12px;color:${c}">${t.id}</span>
+            <span style="font-size:12px;color:var(--text)">${t.name}</span>
+          </div>
+          <div class="mono" style="font-size:10px;color:var(--text2);letter-spacing:1px;text-transform:uppercase">${t.tactic}</div>
+        </div>`;
+      }).join('');
+      
+      const icons = {
+        virustotal:`<svg viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+        abuseipdb:`<svg viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+        shodan:`<svg viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
+        custom:`<svg viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></svg>`
+      };
+      
+      let sources = [
+        {key:'virustotal', name:'VirusTotal', icon:icons.virustotal},
+        {key:'abuseipdb', name:'AbuseIPDB', icon:icons.abuseipdb},
+        {key:'shodan', name:'Shodan', icon:icons.shodan},
+      ];
+      if(data.custom_sources && Object.keys(data.custom_sources).length > 0) {
+        Object.keys(data.custom_sources).forEach(k => {
+          sources.push({key:'custom_'+k, name:k, icon:icons.custom, custom:k});
+        });
+      }
+      
+      const cardsHTML = sources.map(s=>{
+        const rawData = s.custom ? data.custom_sources[s.custom] : data[s.key];
+        const cardId = 'card-body-'+s.key;
+        return `<div class="api-card">
+          <div class="api-card-header" onclick="document.getElementById('${cardId}').classList.toggle('collapsed')" style="cursor:pointer">
+            <div class="fc gap">
+              <div style="width:28px;height:28px;background:rgba(0,212,255,0.1);border-radius:6px;display:flex;align-items:center;justify-content:center">
+                <div style="width:16px;height:16px">${s.icon}</div>
+              </div>
+              <div>
+                <div class="api-card-title">${s.name}</div>
+                <div class="api-card-source">ThreatLens Intelligence</div>
+              </div>
+            </div>
+            <button class="expand-btn">Toggle</button>
+          </div>
+          <div class="api-card-body collapsed" id="${cardId}" style="font-size:11px">
+            ${(rawData&&rawData.error)?`<div style="color:var(--critical);padding:8px">Error: ${rawData.error}</div>`:jv(rawData)}
+          </div>
+        </div>`;
+      }).join('');
+      
+      const severity = data.severity || 'LOW';
+      res.innerHTML=`
+      <div class="verdict ${severity}">
+        <div>
+          <div class="mono" style="font-size:11px;color:var(--text2);letter-spacing:2px;margin-bottom:4px">TARGET</div>
+          <div class="verdict-target">${data.target||data.ip||t}</div>
+          <div class="mono" style="font-size:11px;color:var(--text2);margin-top:4px">${new Date(data.timestamp||Date.now()).toLocaleString()}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-left:auto">
+          <div class="verdict-badges">
+            <span class="badge type">${(data.type||'ip').toUpperCase()}</span>
+            <span class="badge ${severity}">${severity}</span>
+            <span class="badge action">${data.recommendation||'No action'}</span>
+            ${data.auto_blocked?'<span class="badge blocked">⚡ AUTO-BLOCKED</span>':''}
+          </div>
+        </div>
+      </div>
+      
+      <div class="score-bar-wrap">
+        <div class="score-bar-label">
+          <span>ThreatLens Threat Score</span>
+          <span style="color:${color}">${sc}/100</span>
+        </div>
+        <div class="score-bar"><div class="score-bar-fill" style="width:${sc}%"></div></div>
+      </div>
+      
+      <div class="indicators">${inds}</div>
+      
+      ${mitre?`<div style="margin-bottom:24px"><div class="mono" style="font-size:11px;color:var(--text2);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px">MITRE ATT&CK Techniques</div><div style="display:flex;flex-wrap:wrap;gap:10px">${mitre}</div></div>`:''}
+      
+      <div class="api-cards">${cardsHTML}</div>
+      `;
+      
+      res.classList.add('show');
+    }catch(err){
+      res.innerHTML=`<div class="card"><div style="color:var(--critical)">Error: ${err.message}</div></div>`;
+      res.classList.add('show');
+      Toast.err('Scan failed: '+err.message);
+    }
+    
+    loading.classList.remove('show');
+    btn.disabled=false;
+  },
+
+  // BULK
+  bulkResults:[],
+  handleBulkUpload(f){
+    if(!f)return;
+    document.getElementById('bulk-file-name').textContent = f.name;
+    const r=new FileReader();
+    r.onload=e=>{document.getElementById('bulk-input').value=e.target.result;};
+    r.readAsText(f);
+  },
+  async startBulkScan(){
+    const targets=(document.getElementById('bulk-input').value||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    if(!targets.length){Toast.warn('No targets entered');return;}
+    
+    document.getElementById('bulk-results').style.display='block';
+    const progBar=document.getElementById('bulk-prog-bar');
+    const progText=document.getElementById('bulk-prog-text');
+    const tbWrap=document.getElementById('bulk-table-wrap');
+    const expBtn=document.getElementById('bulk-export-btn');
+    
+    expBtn.style.display='none';
+    tbWrap.innerHTML=`<div class="tw"><table id="bulk-tbl" class="tbl"><thead><tr><th>Target</th><th>Verdict</th><th>Score</th><th>Recommendation</th></tr></thead><tbody></tbody></table></div>`;
+    const tb=document.querySelector('#bulk-tbl tbody');
+    
+    this.bulkResults=[];
+    S.bulkCtrl=new AbortController();const{signal}=S.bulkCtrl;
+    
+    for(let i=0;i<targets.length;i++){
+      if(signal.aborted)break;
+      const t=targets[i];
+      progBar.style.width=`${((i)/targets.length)*100}%`;
+      progText.textContent=`${i} / ${targets.length}`;
+      
+      try{
+        const data=await Http.post('/analyze/ip',{ip:t},{signal});
+        this.bulkResults.push({target:t,...data});
+        const col=SEV_COL[(data.severity||'LOW').toUpperCase()]||'var(--low)';
+        tb.innerHTML+=`<tr><td class="mono t-cyan" style="font-size:12px">${t}</td><td>${badge(data.severity||'ERROR')}</td><td style="color:${col};font-weight:bold">${data.threat_score||0}/100</td><td style="font-size:11px;color:var(--text2)">${data.recommendation||'—'}</td></tr>`;
+      }catch(e){
+        if(e.name==='AbortError')break;
+        tb.innerHTML+=`<tr><td class="mono" style="font-size:12px">${t}</td><td>${badge('error','pending')}</td><td>—</td><td style="font-size:11px;color:var(--critical)">${e.message}</td></tr>`;
+      }
+      await new Promise(r=>setTimeout(r,180));
+    }
+    
+    progBar.style.width='100%';
+    progText.textContent=`${targets.length} / ${targets.length} (Complete)`;
+    expBtn.style.display='inline-flex';
+  },
+  clearBulk(){
+    S.bulkCtrl?.abort();
+    document.getElementById('bulk-input').value='';
+    document.getElementById('bulk-file-name').textContent='';
+    document.getElementById('bulk-results').style.display='none';
+  },
+  exportBulkCSV(){
+    if(!this.bulkResults.length)return;
+    const csv=['Target,Severity,Score,Recommendation',...this.bulkResults.map(r=>`${r.target},${r.severity},${r.threat_score},${r.recommendation}`)].join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='bulk_results.csv';a.click();
+  },
+
+  // HISTORY
+  historyData:[],
+  async loadHistory(){
+    try{
+      const data=await Http.get('/history');
+      this.historyData=Array.isArray(data)?data:(data?.data||[]);
+      this.renderHistory(this.historyData);
+    }catch(err){document.getElementById('history-content').innerHTML=`<div class="card"><div style="color:var(--critical)">History failed: ${err.message}</div></div>`;}
+  },
+  renderHistory(arr){
+    const el=document.getElementById('history-content');
+    if(!arr.length){el.innerHTML=`<div class="card" style="text-align:center;padding:40px;color:var(--text2)">No history</div>`;return;}
+    el.innerHTML=`<div class="tw"><table class="tbl"><thead><tr><th>Target</th><th>Type</th><th>Severity</th><th>Score</th><th>Time</th><th>Action</th></tr></thead><tbody>
+      ${arr.map(h=>`<tr>
+        <td class="mono t-cyan">${h.target}</td>
+        <td>${badge(h.type||'ip','info')}</td>
+        <td>${badge(h.severity)}</td>
+        <td>${h.threat_score}/100</td>
+        <td class="mono t-dim">${new Date(h.timestamp).toLocaleString()}</td>
+        <td><button class="btn btn-sm" onclick="P.tip.ql('${h.target}')">Scan</button></td>
+      </tr>`).join('')}
+    </tbody></table></div>`;
+  },
+  filterHistory(){
+    const q=document.getElementById('history-search').value.toLowerCase();
+    const f=document.getElementById('history-filter').value;
+    const filtered=this.historyData.filter(h=>{
+      const matchQ=h.target.toLowerCase().includes(q) || (h.type||'').toLowerCase().includes(q);
+      const matchF=f===''?true:h.severity===f;
+      return matchQ&&matchF;
+    });
+    this.renderHistory(filtered);
+  },
+  exportHistoryCSV(){
+    if(!this.historyData.length)return;
+    const csv=['Target,Type,Severity,Score,Time',...this.historyData.map(h=>`${h.target},${h.type},${h.severity},${h.threat_score},${h.timestamp}`)].join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='history.csv';a.click();
+  },
+  ql(t){
+    document.getElementById('tip-t').value=t;
+    this.showTab('analyze', document.querySelectorAll('#page-tip .nav-tab')[0]);
+    this.scan();
+  },
+
+  // DASHBOARD
+  async loadDashboard(){
+    try{
+      const[dashR,statR]=await Promise.allSettled([Http.get('/analytics/dashboard'),Http.get('/stats')]);
+
+      // ── Exact field names confirmed from API responses ──────────────────
+      // /analytics/dashboard: {total_incidents, severity_distribution:{CRITICAL,HIGH,MEDIUM,LOW}}
+      // /stats:               {today_incidents, severity_today:{CRITICAL}, top_countries:[...]}
+      // ─────────────────────────────────────────────────────────────────────
+      const dashData=dashR.status==='fulfilled'?dashR.value:{};
+      const statData=statR.status==='fulfilled'?statR.value:{};
+
+      // INCIDENTS TODAY → /stats.today_incidents
+      document.getElementById('stat-today').textContent=
+        statData.today_incidents??dashData.total_incidents??'-';
+
+      // CRITICAL TODAY → /stats.severity_today.CRITICAL
+      document.getElementById('stat-critical').textContent=
+        statData.severity_today?.CRITICAL??'-';
+
+      // HIGH TODAY → /analytics/dashboard.severity_distribution.HIGH
+      // (/stats.severity_today only tracks CRITICAL; HIGH comes from severity_distribution)
+      document.getElementById('stat-high').textContent=
+        dashData.severity_distribution?.HIGH??'-';
+
+      // TOTAL SCANS → not in any endpoint yet; show total_incidents as proxy
+      document.getElementById('stat-total').textContent=
+        dashData.total_incidents??'-';
+
+      // Top Countries — use renamed tip-top-countries to avoid collision with page-cc
+      const tc=(statData?.top_countries||[]);
+      document.getElementById('tip-top-countries').innerHTML=tc.length?tc.map((c,i)=>{
+        const col=c.worst==='CRITICAL'?'var(--critical)':'var(--high)';
+        const pct=Math.round((c.count/Math.max(...tc.map(x=>x.count),1))*100);
+        return `<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <div style="width:20px;height:20px;background:var(--bg3);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;font-family:var(--mono);color:var(--text2)">${i+1}</div>
+          <div style="flex:1">
+            <div class="fc jb" style="margin-bottom:4px;font-size:12px"><span class="mono">${c.country}</span><span class="mono" style="font-weight:700">${c.count}</span></div>
+            <div style="height:4px;background:var(--bg3);border-radius:2px;overflow:hidden"><div style="height:100%;background:${col};width:${pct}%"></div></div>
+          </div>
+        </div>`;
+      }).join(''):'<div class="t-dim">No data</div>';
+
+      // Sev Bars — /analytics/dashboard.severity_distribution (confirmed field name)
+      const sev=dashData.severity_distribution||{};
+      const tot=Object.values(sev).reduce((a,b)=>a+b,0)||1;
+      document.getElementById('tip-sev-bars').innerHTML=Object.entries(sev).map(([s,n])=>`<div style="margin-bottom:10px"><div class="fc jb" style="margin-bottom:3px;font-size:11px"><span>${badge(s)}</span><span class="t-dim mono">${n} (${((n/tot)*100).toFixed(1)}%)</span></div><div class="kc-track"><div class="kc-fill" style="width:${(n/tot)*100}%;background:${SEV_COL[s.toUpperCase()]||'var(--cyan)'}"></div></div></div>`).join('');
+      
+      // Recent Incidents — use /stats.recent (already fetched, no extra call needed)
+      // schema: [{target, severity, recommendation, timestamp}]
+      const recent=statData.recent||[];
+      document.getElementById('tip-recent-incidents').innerHTML=recent.length?recent.map(inc=>`<div class="fc jb" style="padding:10px 0;border-bottom:1px solid var(--border)">
+        <div class="mono" style="font-size:12px;color:var(--text)">${inc.target||'Unknown'}</div>
+        <div class="fc gap-sm">${badge(inc.severity)}<span class="t-dim mono" style="font-size:10px">${timeAgo(inc.timestamp)}</span></div>
+      </div>`).join(''):'<div class="t-dim">No incidents</div>';
+      // arr for map = build from top_countries.ips so we have real IPs with severity
+      const arr=(statData.top_countries||[]).flatMap(c=>(c.ips||[]).map(ip=>({source_ip:ip.ip,severity:ip.severity||c.worst,alert_type:c.country})));
+      
+      // Map Init
+      if(!S.tipMapInst){
+        await new Promise(r=>setTimeout(r,300));
+        try{
+          S.tipMapInst=L.map('threat-map').setView([20,0],2);
+          L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OSM',maxZoom:18}).addTo(S.tipMapInst);
+          this.loadMapMarkers(arr);
+        }catch(e){console.warn('Map init failed',e);}
+      }else{this.loadMapMarkers(arr);}
+      
+    }catch(err){console.warn('Dashboard load failed:',err);}
+  },
+  
+  async loadMapMarkers(arr){
+    if(!S.tipMapInst)return;
+    // Deduplicate IPs — same IP appearing multiple times still maps to one point
+    // Group by IP so we can show aggregated severity (worst) per origin
+    const ipMap={};
+    // Valid public IPv4 regex — rejects '-', 'N/A', empty, RFC-1918, loopback, link-local
+    const validPublicIP=/^(?!10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.|169\.254\.|0\.)(?:\d{1,3}\.){3}\d{1,3}$/;
+    arr.forEach(i=>{
+      if(!i.source_ip)return;
+      const ip=i.source_ip.trim();
+      if(!validPublicIP.test(ip))return; // rejects '-', 'N/A', hostnames, private ranges
+      if(!ipMap[ip]||['CRITICAL','HIGH','MEDIUM'].indexOf(i.severity)<['CRITICAL','HIGH','MEDIUM'].indexOf(ipMap[ip].severity))
+        ipMap[ip]=i; // keep worst severity entry per IP
+    });
+    const uniqueIncs=Object.values(ipMap);
+    console.log('[Map] unique external IPs to geocode:', uniqueIncs.map(i=>i.source_ip));
+
+    for(const inc of uniqueIncs){
+      try{
+        let g=null;
+        // 1) Try backend /geo/ endpoint
+        try{
+          g=await Http.get(`/geo/${inc.source_ip}`);
+          if(g&&g.lat==null&&g.latitude!=null){g.lat=g.latitude;g.lon=g.longitude;}
+          if(!g?.lat||!g?.lon)g=null;
+        }catch(_){/* no backend geo endpoint */}
+
+        // 2) Fallback: ip-api.com (free, no key, 45 req/min limit)
+        if(!g){
+          try{
+            const fb=await fetch(`https://ip-api.com/json/${inc.source_ip}?fields=status,lat,lon,countryCode`,{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
+            if(fb.status==='success'&&fb.lat&&fb.lon)
+              g={lat:fb.lat,lon:fb.lon,countryCode:fb.countryCode};
+          }catch(fbErr){console.warn('[Map] ip-api fallback failed:',fbErr.message);}
+        }
+
+        if(g?.lat&&g?.lon){
+          const col=inc.severity==='CRITICAL'?'#ff1744':inc.severity==='HIGH'?'#ff6d00':'#ffab00';
+          // Use geo-resolved country code (actual IP location), not backend's threat-actor label
+          const label=(g.countryCode||g.country_code||'').toUpperCase()||inc.source_ip.split('.').slice(0,2).join('.');
+          const pulseIcon=L.divIcon({
+            className:'pulse-marker',
+            html:`
+              <div class="pulse-label" style="color:${col}">${label}</div>
+              <div class="pulse-ring"  style="background:${col}"></div>
+              <div class="pulse-ring2" style="background:${col}"></div>
+              <div class="pulse-core"  style="background:${col}"></div>
+            `,
+            iconSize:[14,14],iconAnchor:[7,7]
+          });
+          L.marker([g.lat,g.lon],{icon:pulseIcon})
+           .addTo(S.tipMapInst)
+           .bindPopup(`<b style="color:${col}">${inc.source_ip}</b><br>${inc.alert_type||''}<br>${badge(inc.severity)}`);
+        }else{
+          console.warn('[Map] no coords for',inc.source_ip);
+        }
+      }catch(geoErr){console.warn('[Map] error for',inc.source_ip,':',geoErr.message);}
+      await new Promise(r=>setTimeout(r,300)); // respect ip-api 45req/min rate limit
+    }
+  }
+},
+appr:{
+  async load(){
+    const el=document.getElementById('appr-list');
+    el.innerHTML=`<div class="card">${sk('80px')}</div>`;
+    try{
+      const arr=await Http.get('/approvals?status=pending');
+      if(!Array.isArray(arr)||!arr.length){el.innerHTML=`<div class="card"><div class="empty"><div class="empty-icon">✅</div>No pending approvals</div></div>`;return;}
+      el.innerHTML=arr.map(a=>`
+        <div class="card mb">
+          <div class="fc jb" style="margin-bottom:10px">
+            <div class="fc gap">${badge(a.type||'request','pending')}<span class="t-dim mono" style="font-size:11px">Inc #${a.incident_id||'?'}</span></div>
+            <span class="t-dim" style="font-size:11px">${timeAgo(a.created_at)}</span>
+          </div>
+          <div style="font-size:12px;margin-bottom:6px"><b>By:</b> ${a.requested_by||'—'}</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:12px">${a.reason||'—'}</div>
+          ${hasRole('soc_lead')?`<div class="fc gap">
+            <button class="btn btn-sm btn-success" onclick="P.appr.action(${a.id},'approve')">✓ Approve</button>
+            <button class="btn btn-sm btn-danger" onclick="P.appr.action(${a.id},'reject')">✗ Reject</button>
+            ${a.type==='rollback_request'?`<button class="btn btn-sm" onclick="UI.rollbackModal(${a.incident_id})">↩ Review Rollback</button>`:''}
+          </div>`:'<span class="t-dim" style="font-size:11px">Awaiting approval role</span>'}
+        </div>`).join('');
+    }catch(err){el.innerHTML=`<div class="card"><div style="color:var(--critical)">Error: ${err.message}</div></div>`;}
+  },
+  async action(id,act){
+    try{await Http.post(`/approvals/${id}/action`,{action:act});Toast.ok(act==='approve'?'Approved ✓':'Rejected');this.load();Nav.updateBadge();}
+    catch(err){Toast.err('Failed: '+err.message);}
+  }
+},
+
+assets:{
+  async load(){
+    skRows('asset-tbl',5,6);
+    try{
+      const arr=await Http.get('/assets');
+      const counts={CRITICAL:0,HIGH:0,MEDIUM:0,LOW:0};
+      (arr||[]).forEach(a=>{const c=(a.criticality||'LOW').toUpperCase();counts[c]=(counts[c]||0)+1;});
+      document.getElementById('asset-kpis').innerHTML=Object.entries(counts).map(([s,n])=>`<div class="card kpi"><div class="kpi-val" style="color:${SEV_COL[s]||'var(--text)'}">${n}</div><div class="kpi-label">${s}</div></div>`).join('');
+      const tb=document.querySelector('#asset-tbl tbody');
+      if(!(arr||[]).length){tb.innerHTML=empty(6,'No assets');return;}
+      tb.innerHTML=(arr||[]).map(a=>`<tr><td class="tdm" style="font-size:11px">${a.hostname||'—'}</td><td class="mono t-dim" style="font-size:11px">${a.ip_address||'—'}</td><td style="font-size:11px">${a.asset_type||'—'}</td><td>${badge(a.criticality||'low')}</td><td style="font-size:11px;color:var(--text2)">${a.owner||'—'}</td><td><button class="btn btn-sm btn-danger" onclick="P.assets.del(${a.id})">Del</button></td></tr>`).join('');
+    }catch(err){document.querySelector('#asset-tbl tbody').innerHTML=empty(6,'Error: '+err.message);Toast.err('Assets failed: '+err.message);}
+  },
+  async del(id){if(!confirm('Delete?'))return;try{await Http.del('/assets/'+id);Toast.ok('Deleted');this.load();}catch(err){Toast.err(err.message);}}
+},
+
+shifts:{
+  async load(){
+    const[curR,histR]=await Promise.allSettled([Http.get('/shifts/current'),Http.get('/shifts')]);
+    if(curR.status==='fulfilled'){
+      const cur=curR.value,el=document.getElementById('shift-cur'),btn=document.getElementById('shift-btn');
+      if(cur?.id){el.innerHTML=`<div>Active: <b>${cur.analyst_name||'?'}</b></div><div class="t-dim" style="font-size:11px">Since ${fmtD(cur.shift_start)}</div>`;btn.textContent='End Shift';btn.className='btn btn-danger';}
+      else{el.innerHTML='<span class="t-dim">No active shift</span>';btn.textContent='Start Shift';btn.className='btn btn-solid';}
+    }
+    if(histR.status==='fulfilled'){
+      const arr=histR.value||[];
+      const tb=document.querySelector('#shift-tbl tbody');
+      if(!arr.length){tb.innerHTML=empty(5,'No shift history');return;}
+      tb.innerHTML=arr.map(s=>{const dur=s.shift_end&&s.shift_start?((new Date(s.shift_end)-new Date(s.shift_start))/3600000).toFixed(1)+'h':'—';return`<tr><td>${s.analyst_name||'—'}</td><td style="font-size:11px">${fmtD(s.shift_start)}</td><td style="font-size:11px">${s.shift_end?fmtD(s.shift_end):'<span class="t-ok">Active</span>'}</td><td class="t-dim" style="font-size:11px">${dur}</td><td style="font-size:11px;color:var(--text2)">${s.handover_notes||'—'}</td></tr>`;}).join('');
+    }
+  },
+  async toggle(){
+    const btn=document.getElementById('shift-btn');const isActive=btn.textContent==='End Shift';const notes=document.getElementById('shift-notes')?.value||'';
+    try{if(isActive){await Http.patch('/shifts/current/end',{notes});Toast.ok('Shift ended');}else{await Http.post('/shifts',{notes:'Dashboard start'});Toast.ok('Shift started');}this.load();}
+    catch(err){Toast.err('Failed: '+err.message);}
+  },
+  async saveNotes(){try{await Http.patch('/shifts/current/end',{notes:document.getElementById('shift-notes')?.value||''});Toast.ok('Notes saved');}catch(err){Toast.err(err.message);}}
+},
+
+analytics:{
+  async load(){
+    const[dashR,slaR,mitreR]=await Promise.allSettled([Http.get('/analytics/dashboard'),Http.get('/analytics/sla'),Http.get('/analytics/mitre-coverage')]);
+    if(dashR.status==='fulfilled'){
+      const d=dashR.value;
+      document.getElementById('an-kpis').innerHTML=[
+        {v:(d.avg_mttr_hours||0).toFixed(1),l:'Avg MTTR (hrs)',c:'var(--medium)'},{v:(d.fp_rate_percent||0).toFixed(1)+'%',l:'FP Rate',c:(d.fp_rate_percent||0)>30?'var(--high)':'var(--low)'},
+        {v:'—',l:'SLA Compliance',c:'var(--cyan)'},{v:(d.automation_rate||0).toFixed(1)+'%',l:'Automation %',c:'var(--low)'}
+      ].map(({v,l,c})=>`<div class="card kpi"><div class="kpi-val" style="color:${c}">${v}</div><div class="kpi-label">${l}</div></div>`).join('');
+      const sev=d.severity_distribution||{};const tot=Object.values(sev).reduce((a,b)=>a+b,0)||1;
+      document.getElementById('sev-bars').innerHTML=Object.entries(sev).map(([s,n])=>`<div style="margin-bottom:10px"><div class="fc jb" style="margin-bottom:3px;font-size:11px"><span>${badge(s)}</span><span class="t-dim">${n} (${((n/tot)*100).toFixed(1)}%)</span></div><div class="kc-track"><div class="kc-fill" style="width:${(n/tot)*100}%;background:${SEV_COL[s.toUpperCase()]||'var(--cyan)'}"></div></div></div>`).join('');
+    }
+    if(slaR.status==='fulfilled'){
+      const items=(slaR.value?.sla_items||slaR.value||[]);
+      if(Array.isArray(items)&&items.length){
+        document.getElementById('sla-bars').innerHTML=items.map(s=>`<div style="margin-bottom:10px"><div class="fc jb" style="margin-bottom:3px;font-size:11px"><span>${s.label||s.type}</span><span style="color:${s.compliant?'var(--low)':'var(--critical)'}">${(s.percent||0).toFixed(1)}%</span></div><div class="kc-track"><div class="kc-fill" style="width:${s.percent||0}%;background:${s.compliant?'var(--low)':'var(--critical)'}"></div></div></div>`).join('');
+        const overall=slaR.value?.overall_compliance_percent||0;
+        const cards=document.querySelectorAll('#an-kpis .kpi');
+        if(cards[2])cards[2].innerHTML=`<div class="kpi-val" style="color:${overall<80?'var(--critical)':'var(--low)'}">${overall.toFixed(1)}%</div><div class="kpi-label">SLA Compliance</div>`;
+      }else{document.getElementById('sla-bars').innerHTML='<div class="t-dim" style="font-size:12px">No SLA data</div>';}
+    }
+    if(mitreR.status==='fulfilled'){
+      const entries=Object.entries(mitreR.value||{});
+      document.getElementById('mitre-hm').innerHTML=entries.length?entries.map(([tac,pct])=>{
+        const p=pct||0;const a=p>0?.15+(0.6*(p/100)):.06;
+        const col=p>50?`rgba(255,23,68,${a})`:p>25?`rgba(255,109,0,${a})`:`rgba(0,212,255,${a})`;
+        return`<div style="background:${col};border:1px solid rgba(255,255,255,.05);border-radius:4px;padding:8px 4px;text-align:center;font-size:10px;color:var(--text2)" title="${tac}: ${p}%">${tac.substring(0,10).replace('Command and','C&')}<br><b style="color:var(--text);font-size:11px">${p}%</b></div>`;
+      }).join(''):'<div class="t-dim" style="font-size:12px">No MITRE data</div>';
+    }
+  }
+},
+
+grc:{
+  async load(){ GRC.load(); }
+},
+
+audit:{
+  async load(){
+    const u=document.getElementById('aud-u')?.value||'';const a=document.getElementById('aud-a')?.value||'';
+    let url='/audit?limit=60';if(u)url+=`&user=${u}`;if(a)url+=`&action=${a}`;
+    skRows('aud-tbl',8,5);
+    try{
+      const arr=await Http.get(url);const list=Array.isArray(arr)?arr:(arr?.data||[]);
+      const tb=document.querySelector('#aud-tbl tbody');
+      if(!list.length){tb.innerHTML=empty(5,'No audit entries');return;}
+      tb.innerHTML=list.map(x=>`<tr><td style="font-size:11px;color:var(--text3)">${fmtD(x.timestamp)}</td><td style="font-size:11px">${x.username||'system'}</td><td>${badge(x.action||'event','info')}</td><td style="font-size:11px;color:var(--text2)">${x.target_type||''} ${x.target_id||''}</td><td style="font-size:11px;color:var(--text2)">${x.details||'—'}</td></tr>`).join('');
+    }catch(err){document.querySelector('#aud-tbl tbody').innerHTML=empty(5,'Error: '+err.message);Toast.err('Audit failed: '+err.message);}
+  }
+},
+admin:{
+  async load(){
+    const[uR,sR,srcR,mR]=await Promise.allSettled([Http.get('/users',{admin:true}),Http.get('/admin/settings',{admin:true}),Http.get('/admin/sources',{admin:true}),Http.get('/admin/malicious',{admin:true})]);
+    if(uR.status==='fulfilled'){const arr=uR.value||[];document.querySelector('#users-tbl tbody').innerHTML=arr.map(u=>`<tr><td style="font-size:12px">${u.username}</td><td>${badge(u.role,'pending')}</td><td><span style="color:${u.is_active?'var(--low)':'var(--critical)'}">●</span> ${u.is_active?'Active':'Inactive'}</td></tr>`).join('')||empty(3,'No users');}
+    if(sR.status==='fulfilled'){const s=sR.value||{};['v','a','s','g'].forEach((id,i)=>{const el=document.getElementById('k'+id);if(el)el.value=[s.virustotal_key,s.abuseipdb_key,s.shodan_key,s.greynoise_key][i]||'';});}
+    if(srcR.status==='fulfilled'){const arr=srcR.value||[];document.querySelector('#src-tbl tbody').innerHTML=arr.map(s=>`<tr><td style="font-size:12px">${s.name}</td><td class="mono t-dim" style="font-size:10px">${s.url}</td><td><button class="btn btn-sm btn-danger" onclick="P.admin.delSrc(${s.id})">Del</button></td></tr>`).join('')||empty(3,'No custom sources');}
+    if(mR.status==='fulfilled'){const arr=mR.value||[];document.querySelector('#mal-tbl tbody').innerHTML=arr.map(m=>`<tr><td class="mono t-crit" style="font-size:11px">${m.target}</td><td>${badge(m.type,'high')}</td><td style="font-size:11px;color:var(--text2)">${m.reason||'—'}</td><td><button class="btn btn-sm btn-danger" onclick="P.admin.delMal(${m.id})">Del</button></td></tr>`).join('')||empty(4,'No indicators');}
+  },
+  async saveKeys(){
+    try{await Http.post('/admin/settings',{virustotal_key:document.getElementById('kv').value,abuseipdb_key:document.getElementById('ka').value,shodan_key:document.getElementById('ks').value,greynoise_key:document.getElementById('kg').value},{admin:true});Toast.ok('API keys saved');}
+    catch(err){Toast.err('Save failed: '+err.message);}
+  },
+  async addSource(){
+    const n=document.getElementById('cs-n').value.trim(),u=document.getElementById('cs-u').value.trim();
+    if(!n||!u){Toast.warn('Name and URL required');return;}
+    try{await Http.post('/admin/sources',{name:n,url:u,headers:document.getElementById('cs-a').value},{admin:true});Toast.ok('Source added');['cs-n','cs-u','cs-a'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});this.load();}
+    catch(err){Toast.err(err.message);}
+  },
+  async delSrc(id){try{await Http.del(`/admin/sources/${id}`,{admin:true});Toast.ok('Deleted');this.load();}catch(err){Toast.err(err.message);}},
+  async addMal(){
+    const ind=document.getElementById('mi').value.trim();if(!ind){Toast.warn('Indicator required');return;}
+    try{await Http.post('/admin/malicious',{target:ind,type:document.getElementById('mt').value,reason:document.getElementById('mr').value},{admin:true});Toast.ok('Added');['mi','mr'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});this.load();}
+    catch(err){Toast.err(err.message);}
+  },
+  async delMal(id){try{await Http.del(`/admin/malicious/${id}`,{admin:true});Toast.ok('Deleted');this.load();}catch(err){Toast.err(err.message);}}
+}
+
+};// end P
+
+// ── UI (modals & interactions) ─────────────────────────────────────────
+const UI={
+  async quickAnalyze(){
+    const t=(document.getElementById('qi')?.value||'').trim();if(!t){Toast.warn('Enter a target');return;}
+    const res=document.getElementById('qi-res');res.classList.remove('hidden');res.innerHTML=sk('38px');
+    try{
+      const data=await Http.post('/analyze/ip',{ip:t});
+      const sc=data.threat_score||0;const color=SEV_COL[(data.severity||'LOW').toUpperCase()]||'var(--low)';
+      res.innerHTML=`<div class="fc gap" style="padding:10px 12px;background:var(--bg3);border-radius:4px;border:1px solid var(--border)">
+        <div class="mono t-cyan" style="flex:1">${t}</div>
+        ${badge(data.severity)}
+        <div style="font-weight:700;color:${color}">${sc}/100</div>
+        <button class="btn btn-sm" onclick="document.getElementById('tip-t').value='${t}';App.nav('tip');P.tip.scan()">Full →</button>
+      </div>`;
+    }catch(err){res.innerHTML=`<div style="color:var(--critical);font-size:12px;padding:8px">Error: ${err.message}</div>`;}
+  },
+
+  async viewInc(id){
+    Modal.open('Loading…',sk('280px'),true);
+    try{
+      const i=await Http.get('/incidents/'+id);
+      const tl=(i.timeline||[]);
+      const canRb=hasRole('soc_lead')&&i.status==='contained';
+      document.getElementById('modal-title').textContent=`Incident ${i.alert_id||'#'+id}`;
+      document.getElementById('modal-body').innerHTML=`
+        <div class="fc jb mb">
+          <div class="fc gap">${badge(i.severity)} ${badge(i.status)} ${i.kill_chain_depth?`<span class="t-dim" style="font-size:10px">${i.kill_chain_depth}% Kill Chain</span>`:''}</div>
+          ${canRb?`<button class="btn btn-sm" onclick="Modal.close();UI.rollbackModal(${id})">↩ Rollback</button>`:''}
+        </div>
+        <div class="g2 mb">
+          <div class="card">
+            <div class="card-title">Details</div>
+            ${[['Source IP',i.source_ip],['Alert Type',i.alert_type],['Assigned',i.assigned_to],['Created',fmtD(i.created_at)]].map(([l,v])=>`<div class="fc jb" style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12px"><span class="t-dim">${l}</span><span class="mono">${v||'—'}</span></div>`).join('')}
+          </div>
+          <div class="card">
+            <div class="card-title">Update</div>
+            <div class="field"><label>Status</label><select id="upd-st">${['open','contained','resolved','false_positive'].map(s=>`<option value="${s}" ${i.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+            <div class="field"><label>Assignee</label><input id="upd-as" value="${i.assigned_to||''}"></div>
+            <button class="btn btn-solid btn-sm" onclick="UI.updateInc(${id})">Save</button>
+          </div>
+        </div>
+        <div style="margin-bottom:14px">
+          <div class="card-title" style="margin-bottom:10px">Timeline</div>
+          <div class="tl">${tl.length?tl.map(t=>`<div class="tl-item"><div class="tl-dot" style="background:var(--cyan)"></div><div class="tl-time">${fmtD(t.timestamp)}</div><div class="tl-title">${t.action||'—'}</div>${t.details?`<div class="tl-detail">${t.details}</div>`:''}</div>`).join(''):'<div class="t-dim" style="font-size:12px">No events</div>'}</div>
+        </div>
+        <div class="fc gap"><input id="tl-note" placeholder="Add note…" style="flex:1"><button class="btn btn-sm btn-solid" onclick="UI.addNote(${id})">Add</button></div>`;
+    }catch(err){document.getElementById('modal-body').innerHTML=`<div style="color:var(--critical)">Failed: ${err.message}</div>`;}
+  },
+
+  async updateInc(id){
+    try{await Http.patch('/incidents/'+id,{status:document.getElementById('upd-st').value,assigned_to:document.getElementById('upd-as').value});Toast.ok('Updated');Modal.close();if(Nav.current==='incidents')P.incidents.load(S.incPage);}
+    catch(err){Toast.err('Update failed: '+err.message);}
+  },
+
+  async addNote(id){
+    const v=document.getElementById('tl-note')?.value?.trim();if(!v){Toast.warn('Empty note');return;}
+    try{await Http.post(`/incidents/${id}/timeline`,{action:'note_added',details:v});this.viewInc(id);}
+    catch(err){Toast.err('Failed: '+err.message);}
+  },
+
+  async rollbackModal(incidentId){
+    let inc=null;try{inc=await Http.get('/incidents/'+incidentId);}catch(e){console.warn("[Rollback] incident fetch:",e.message);}
+    Modal.open('Rollback Containment',`
+      <div class="card mb" style="border-color:rgba(0,212,255,.25)">
+        <div class="card-title">Incident #${incidentId}</div>
+        <div class="fc gap">${inc?badge(inc.severity):''}${inc?badge(inc.status):''}<span class="t-dim mono" style="font-size:11px">${inc?.source_ip||''}</span></div>
+      </div>
+      <div class="card mb">
+        <div class="card-title">Actions to Rollback</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <label class="fc gap" style="cursor:pointer"><input type="checkbox" id="rb-fw" checked> Unblock IP on Firewall</label>
+          <label class="fc gap" style="cursor:pointer"><input type="checkbox" id="rb-edr" checked> Unisolate Host via EDR</label>
+          <label class="fc gap" style="cursor:pointer"><input type="checkbox" id="rb-idp" checked> Restore User Sessions</label>
+        </div>
+      </div>
+      <div class="field"><label>Reason <span style="color:var(--critical)">*</span></label><textarea id="rb-reason" placeholder="Why should this containment be reversed?"></textarea></div>
+      <div style="background:rgba(255,171,0,.06);border:1px solid rgba(255,171,0,.2);border-radius:4px;padding:10px 12px;font-size:11px;color:var(--medium);margin-bottom:14px">
+        ⚠️ This triggers the n8n Rollback Workflow and updates the Jira ticket.
+      </div>
+      <div class="fc gap">
+        <button class="btn btn-solid" onclick="UI.execRollback(${incidentId})">↩ Execute</button>
+        <button class="btn" onclick="Modal.close()">Cancel</button>
+      </div>`);
+  },
+
+  async execRollback(incidentId){
+    const reason=(document.getElementById('rb-reason')?.value||'').trim();
+    if(!reason){Toast.warn('Reason required');return;}
+    const actions=[];
+    if(document.getElementById('rb-fw')?.checked) actions.push('firewall');
+    if(document.getElementById('rb-edr')?.checked)actions.push('edr');
+    if(document.getElementById('rb-idp')?.checked)actions.push('idp');
+    if(!actions.length){Toast.warn('Select at least one action');return;}
+    let incData=null;try{incData=await Http.get('/incidents/'+incidentId);}catch(e){console.warn("[execRollback] incident fetch:",e.message);}
+    const payload={incidentId:String(incidentId),jiraTicketKey:incData?.jira_ticket||null,rollbackActions:actions,reason,requestedBy:`${S.user?.display_name||S.user?.username||'Unknown'} (${S.user?.role||'?'})`};
+    try{
+      const rb=await fetch(`${CFG.N8N}/webhook/threatlens-rollback`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(rb.ok){Toast.ok('✅ Rollback sent to n8n');try{await Http.post('/rollback/request',{incident_id:incidentId,reason,actions});}catch(e){console.warn("[Rollback] backend log failed:",e.message);}Modal.close();if(Nav.current==='incidents')P.incidents.load(S.incPage);}
+      else{Toast.err('n8n returned HTTP '+rb.status);}
+    }catch(err){
+      Toast.warn('n8n unreachable — request queued');
+      try{await Http.post('/rollback/request',{incident_id:incidentId,reason,actions});Toast.ok('Rollback request queued');}catch(e2){Toast.err('Queue failed: '+e2.message);}
+      Modal.close();
+    }
+  },
+
+  assetModal(){
+    Modal.open('Add Asset',`
+      <div class="row2"><div class="field"><label>Hostname</label><input id="as-h" placeholder="prod-db-01"></div><div class="field"><label>IP Address</label><input id="as-ip" placeholder="10.0.0.50"></div></div>
+      <div class="row2"><div class="field"><label>Asset Type</label><input id="as-t" placeholder="Database / Server…"></div><div class="field"><label>Criticality</label><select id="as-c"><option value="CRITICAL">CRITICAL</option><option value="HIGH">HIGH</option><option value="MEDIUM" selected>MEDIUM</option><option value="LOW">LOW</option></select></div></div>
+      <div class="field"><label>Owner</label><input id="as-o" placeholder="DBA Team…"></div>
+      <div class="fc gap mt"><button class="btn btn-solid" onclick="UI.saveAsset()">Save</button><button class="btn" onclick="Modal.close()">Cancel</button></div>`);
+  },
+  async saveAsset(){
+    const h=document.getElementById('as-h')?.value?.trim(),ip=document.getElementById('as-ip')?.value?.trim();
+    if(!h&&!ip){Toast.warn('Hostname or IP required');return;}
+    try{await Http.post('/assets',{hostname:h,ip_address:ip,asset_type:document.getElementById('as-t')?.value,criticality:document.getElementById('as-c')?.value,owner:document.getElementById('as-o')?.value||S.user?.username});Toast.ok('Asset saved');Modal.close();P.assets.load();}
+    catch(err){Toast.err('Save failed: '+err.message);}
+  },
+
+  grcModal(){
+    Modal.open('Add GRC Item',`
+      <div class="field"><label>Title</label><input id="g-t" placeholder="SOC2 finding…"></div>
+      <div class="row2"><div class="field"><label>Type</label><select id="g-tp"><option value="risk">Risk</option><option value="control">Control</option><option value="audit">Audit</option><option value="policy">Policy</option></select></div><div class="field"><label>Regulation</label><input id="g-r" placeholder="ISO 27001 / GDPR…"></div></div>
+      <div class="field"><label>Deadline</label><input id="g-d" type="date"></div>
+      <div class="fc gap mt"><button class="btn btn-solid" onclick="UI.saveGRC()">Save</button><button class="btn" onclick="Modal.close()">Cancel</button></div>`);
+  },
+  async saveGRC(){
+    const t=document.getElementById('g-t')?.value?.trim();if(!t){Toast.warn('Title required');return;}
+    try{await Http.post('/grc',{title:t,item_type:document.getElementById('g-tp')?.value,regulation:document.getElementById('g-r')?.value,deadline:document.getElementById('g-d')?.value||null,status:'open'});Toast.ok('GRC item created');Modal.close();P.grc.load();}
+    catch(err){Toast.err('Save failed: '+err.message);}
+  },
+
+  userModal(){
+    Modal.open('Create User',`
+      <div class="field"><label>Username</label><input id="u-u" placeholder="jsmith"></div>
+      <div class="field"><label>Password</label><input id="u-p" type="password" placeholder="••••••••"></div>
+      <div class="field"><label>Display Name</label><input id="u-d" placeholder="John Smith"></div>
+      <div class="field"><label>Role</label><select id="u-r"><option value="analyst">SOC Analyst</option><option value="soc_lead">SOC Lead</option><option value="soc_manager">SOC Manager</option><option value="grc_analyst">GRC Analyst</option><option value="grc_manager">GRC Manager</option><option value="ciso">CISO</option></select></div>
+      <div class="fc gap mt"><button class="btn btn-solid" onclick="UI.saveUser()">Create</button><button class="btn" onclick="Modal.close()">Cancel</button></div>`);
+  },
+  async saveUser(){
+    const u=document.getElementById('u-u')?.value?.trim(),p=document.getElementById('u-p')?.value?.trim();
+    if(!u||!p){Toast.warn('Username and password required');return;}
+    try{await Http.post('/auth/register',{username:u,password:p,display_name:document.getElementById('u-d')?.value||u,role:document.getElementById('u-r')?.value},{admin:true});Toast.ok('User created');Modal.close();P.admin.load();}
+    catch(err){Toast.err('Create failed: '+err.message);}
+  }
+};
+
+// ── GRC Engine ────────────────────────────────────────────────────────
+// In-memory store — populated from backend /grc endpoint.
+// n8n posts to /grc/ingest (backend route) instead of Google Sheets.
+// Each entry has entry_type = RISK | POLICY_VIOLATION | AUDIT_FINDING
+const GRC = {
+  _data: { risks:[], violations:[], findings:[] },
+  _activeTab: 'risks',
+
+  // ── Load & segregate ────────────────────────────────────────────────
+  async load(){
+    // Reset tables to skeleton state
+    ['risk','pol','aud'].forEach(k=>{
+      const tb=document.querySelector(`#grc-${k}-tbl tbody`);
+      if(tb)tb.innerHTML=Array(4).fill(`<tr>${Array(12).fill(`<td>${sk()}</td>`).join('')}</tr>`).join('');
+    });
+
+    try{
+      const arr=await Http.get('/grc');
+      const list=Array.isArray(arr)?arr:(arr?.items||arr?.data||[]);
+
+      this._data.risks     = list.filter(x=>(x.entry_type||x.item_type||'').toUpperCase()==='RISK');
+      this._data.violations= list.filter(x=>(x.entry_type||x.item_type||'').toUpperCase()==='POLICY_VIOLATION'||(x.item_type||'').toLowerCase()==='policy');
+      this._data.findings  = list.filter(x=>(x.entry_type||x.item_type||'').toUpperCase()==='AUDIT_FINDING'||(x.item_type||'').toLowerCase()==='audit');
+
+      // Also try to pull manual "legacy" items
+      const legacy=list.filter(x=>{
+        const t=(x.entry_type||x.item_type||'').toUpperCase();
+        return !['RISK','POLICY_VIOLATION','AUDIT_FINDING'].includes(t);
+      });
+      // Reclassify legacy items by item_type
+      legacy.forEach(x=>{
+        const t=(x.item_type||'').toLowerCase();
+        if(t==='risk') this._data.risks.push({...x, entry_type:'RISK'});
+        else if(t==='policy') this._data.violations.push({...x, entry_type:'POLICY_VIOLATION', policy_name:x.title, violation_type:'Manual Entry', subject:'N/A', regulation_ref:x.regulation});
+        else if(t==='audit') this._data.findings.push({...x, entry_type:'AUDIT_FINDING', asset:'N/A', discovered_via:'Manual', regulation_ref:x.regulation, risk_level:x.status, recommendation:'Review required'});
+        else this._data.risks.push({...x, entry_type:'RISK'});
+      });
+
+      this._updateKPIs();
+      this._renderRisks(this._data.risks);
+      this._renderViolations(this._data.violations);
+      this._renderFindings(this._data.findings);
+    }catch(err){
+      ['risk','pol','aud'].forEach(k=>{
+        const tb=document.querySelector(`#grc-${k}-tbl tbody`);
+        if(tb)tb.innerHTML=empty(12,'Error loading GRC data: '+err.message);
+      });
+      Toast.err('GRC load failed: '+err.message);
+    }
+  },
+
+  // ── KPI strip ───────────────────────────────────────────────────────
+  _updateKPIs(){
+    const openRisks=this._data.risks.filter(r=>(r.status||'').toUpperCase()==='OPEN').length;
+    const pols=this._data.violations.length;
+    const auds=this._data.findings.filter(f=>(f.status||'').toUpperCase()==='OPEN').length;
+    const critScore=this._data.risks
+      .filter(r=>(r.risk_rating||r.status||'').toUpperCase()==='CRITICAL')
+      .reduce((s,r)=>s+(r.risk_score||0),0);
+
+    const el=id=>document.getElementById(id);
+    if(el('gkpi-risk'))el('gkpi-risk').textContent=openRisks;
+    if(el('gkpi-pol'))el('gkpi-pol').textContent=pols;
+    if(el('gkpi-aud'))el('gkpi-aud').textContent=auds;
+    if(el('gkpi-crit'))el('gkpi-crit').textContent=critScore||'—';
+  },
+
+  // ── Render: Risk Register ───────────────────────────────────────────
+  _renderRisks(arr){
+    const tb=document.querySelector('#grc-risk-tbl tbody');
+    if(!arr.length){tb.innerHTML=empty(12,'No risk entries — will auto-populate when n8n detects containment failures');return;}
+    tb.innerHTML=arr.map(r=>`
+      <tr data-risk-rating="${(r.risk_rating||'').toUpperCase()}" data-risk-status="${(r.status||'').toUpperCase()}" data-risk-text="${((r.entry_id||'')+(r.incident_id||'')+(r.control_domain||'')+(r.failed_control||'')).toLowerCase()}">
+        <td class="tdm" style="font-size:11px;white-space:nowrap">${r.entry_id||r.id||'—'}</td>
+        <td><span class="mono t-dim" style="font-size:11px">${r.incident_id||'—'}</span></td>
+        <td style="font-size:11px">${r.control_domain||'—'}</td>
+        <td style="font-size:11px;color:var(--text2);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.failed_control||''}">${r.failed_control||'—'}</td>
+        <td style="font-size:10px;color:var(--text3);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.regulation_ref||r.regulation||''}">${(r.regulation_ref||r.regulation||'—').split('/')[0].trim()}</td>
+        <td style="text-align:center;font-weight:700;color:var(--medium)">${r.likelihood||'—'}</td>
+        <td style="text-align:center;font-weight:700;color:var(--high)">${r.impact||'—'}</td>
+        <td style="text-align:center;font-weight:700;color:${r.risk_score>=15?'var(--critical)':r.risk_score>=7?'var(--high)':'var(--medium)'}">${r.risk_score||'—'}</td>
+        <td>${badge(r.risk_rating||'medium')}</td>
+        <td>${badge(r.status||'open')}</td>
+        <td style="font-size:10px;color:var(--text3);white-space:nowrap">${r.created_at?new Date(r.created_at).toLocaleDateString():'—'}</td>
+        <td class="fc gap-sm" style="white-space:nowrap">
+          <button class="btn btn-sm" onclick="GRC.exportIncident('${(r.incident_id||r.id||'').toString().replace(/'/g,'')}')" title="Export this incident's GRC report">↓</button>
+          <button class="btn btn-sm btn-danger" onclick="GRC.del(${r.id||'null'},'risk')">Del</button>
+        </td>
+      </tr>`).join('');
+  },
+
+  // ── Render: Policy Violations ───────────────────────────────────────
+  _renderViolations(arr){
+    const tb=document.querySelector('#grc-pol-tbl tbody');
+    if(!arr.length){tb.innerHTML=empty(10,'No policy violations detected — n8n monitors for USB, MFA, shadow IT and credential-sharing patterns');return;}
+    tb.innerHTML=arr.map(v=>`
+      <tr data-pol-sev="${(v.severity||'').toUpperCase()}" data-pol-status="${(v.status||'').toUpperCase()}" data-pol-text="${((v.entry_id||'')+(v.incident_id||'')+(v.policy_name||'')+(v.violation_type||'')).toLowerCase()}">
+        <td class="tdm" style="font-size:11px;white-space:nowrap">${v.entry_id||v.id||'—'}</td>
+        <td><span class="mono t-dim" style="font-size:11px">${v.incident_id||'—'}</span></td>
+        <td style="font-size:11px">${v.policy_name||v.title||'—'}</td>
+        <td style="font-size:11px;color:var(--text2)">${v.violation_type||'—'}</td>
+        <td class="mono" style="font-size:11px;color:var(--cyan)">${v.subject||'—'}</td>
+        <td style="font-size:10px;color:var(--text3);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${v.regulation_ref||v.regulation||''}">${(v.regulation_ref||v.regulation||'—').split('/')[0].trim()}</td>
+        <td>${badge(v.severity||'medium')}</td>
+        <td>${badge((v.status||'needs_soc_verification').toLowerCase().replace(/ /g,'_'))}</td>
+        <td style="font-size:10px;color:var(--text3);white-space:nowrap">${v.created_at?new Date(v.created_at).toLocaleDateString():'—'}</td>
+        <td class="fc gap-sm" style="white-space:nowrap">
+          <button class="btn btn-sm" onclick="GRC.exportIncident('${(v.incident_id||v.id||'').toString().replace(/'/g,'')}')" title="Export this incident's GRC report">↓</button>
+          <button class="btn btn-sm btn-danger" onclick="GRC.del(${v.id||'null'},'violation')">Del</button>
+        </td>
+      </tr>`).join('');
+  },
+
+  // ── Render: Audit Findings ──────────────────────────────────────────
+  _renderFindings(arr){
+    const tb=document.querySelector('#grc-aud-tbl tbody');
+    if(!arr.length){tb.innerHTML=empty(10,'No audit findings — n8n surfaces CVEs from Shodan enrichment during incident analysis');return;}
+    tb.innerHTML=arr.map(f=>`
+      <tr data-aud-risk="${(f.risk_level||'').toUpperCase()}" data-aud-status="${(f.status||'').toUpperCase()}" data-aud-text="${((f.entry_id||'')+(f.incident_id||'')+(f.asset||'')+(f.description||'')).toLowerCase()}">
+        <td class="tdm" style="font-size:11px;white-space:nowrap">${f.entry_id||f.id||'—'}</td>
+        <td><span class="mono t-dim" style="font-size:11px">${f.incident_id||'—'}</span></td>
+        <td class="mono" style="font-size:11px;color:var(--cyan)">${f.asset||'—'}</td>
+        <td style="font-size:11px;color:var(--text2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${f.description||''}">${f.description||'—'}</td>
+        <td style="font-size:10px;color:var(--text3)">${f.discovered_via||'—'}</td>
+        <td style="font-size:10px;color:var(--text3);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${f.regulation_ref||f.regulation||''}">${(f.regulation_ref||f.regulation||'—').split('/')[0].trim()}</td>
+        <td>${badge(f.risk_level||'medium')}</td>
+        <td style="font-size:11px;color:var(--text2);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${f.recommendation||''}">${f.recommendation||'—'}</td>
+        <td>${badge(f.status||'open')}</td>
+        <td style="font-size:10px;color:var(--text3);white-space:nowrap">${f.created_at?new Date(f.created_at).toLocaleDateString():'—'}</td>
+        <td class="fc gap-sm" style="white-space:nowrap">
+          <button class="btn btn-sm" onclick="GRC.exportIncident('${(f.incident_id||f.id||'').toString().replace(/'/g,'')}')" title="Export this incident's GRC report">↓</button>
+          <button class="btn btn-sm btn-danger" onclick="GRC.del(${f.id||'null'},'finding')">Del</button>
+        </td>
+      </tr>`).join('');
+  },
+
+  // ── Tab switching ───────────────────────────────────────────────────
+  switchTab(tab, btn){
+    document.querySelectorAll('.grc-tab').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.grc-panel').forEach(p=>p.classList.add('hidden'));
+    if(btn)btn.classList.add('active');
+    const panel=document.getElementById('grc-panel-'+tab);
+    if(panel)panel.classList.remove('hidden');
+    this._activeTab=tab;
+  },
+
+  // ── Filter helpers ─────────────────────────────────────────────────
+  filterTable(type){
+    if(type==='risk'){
+      const q=(document.getElementById('grc-risk-q')?.value||'').toLowerCase();
+      const rating=(document.getElementById('grc-risk-rating')?.value||'').toUpperCase();
+      const status=(document.getElementById('grc-risk-status')?.value||'').toUpperCase();
+      document.querySelectorAll('#grc-risk-tbl tbody tr').forEach(tr=>{
+        const match=(!q||tr.dataset.riskText?.includes(q))&&(!rating||tr.dataset.riskRating===rating)&&(!status||tr.dataset.riskStatus===status);
+        tr.style.display=match?'':'none';
+      });
+    } else if(type==='pol'){
+      const q=(document.getElementById('grc-pol-q')?.value||'').toLowerCase();
+      const sev=(document.getElementById('grc-pol-sev')?.value||'').toUpperCase();
+      const status=(document.getElementById('grc-pol-status')?.value||'').toUpperCase();
+      document.querySelectorAll('#grc-pol-tbl tbody tr').forEach(tr=>{
+        const match=(!q||tr.dataset.polText?.includes(q))&&(!sev||tr.dataset.polSev===sev)&&(!status||tr.dataset.polStatus===status);
+        tr.style.display=match?'':'none';
+      });
+    } else {
+      const q=(document.getElementById('grc-aud-q')?.value||'').toLowerCase();
+      const risk=(document.getElementById('grc-aud-risk')?.value||'').toUpperCase();
+      const status=(document.getElementById('grc-aud-status')?.value||'').toUpperCase();
+      document.querySelectorAll('#grc-aud-tbl tbody tr').forEach(tr=>{
+        const match=(!q||tr.dataset.audText?.includes(q))&&(!risk||tr.dataset.audRisk===risk)&&(!status||tr.dataset.audStatus===status);
+        tr.style.display=match?'':'none';
+      });
+    }
+  },
+
+  // ── Delete ─────────────────────────────────────────────────────────
+  async del(id, category){
+    if(id===null||id===undefined){Toast.warn('Cannot delete auto-generated entries (no backend ID)');return;}
+    if(!confirm('Delete this GRC entry?'))return;
+    try{await Http.del('/grc/'+id);Toast.ok('Deleted');this.load();}
+    catch(err){Toast.err(err.message);}
+  },
+
+  // ── Export: single incident GRC report ─────────────────────────────
+  exportIncident(incidentId){
+    if(!incidentId||incidentId==='null'||incidentId==='undefined'){Toast.warn('No incident ID for this entry');return;}
+    const all=[...this._data.risks,...this._data.violations,...this._data.findings];
+    const entries=all.filter(x=>(x.incident_id||'').toString()===incidentId.toString());
+    if(!entries.length){Toast.warn('No GRC entries found for incident '+incidentId);return;}
+    this._downloadReport(entries, `GRC_Incident_${incidentId}_${new Date().toISOString().slice(0,10)}.html`, incidentId);
+    Toast.ok('Export ready for incident '+incidentId);
+  },
+
+  // ── Export: all entries ─────────────────────────────────────────────
+  exportAll(){
+    const all=[...this._data.risks,...this._data.violations,...this._data.findings];
+    if(!all.length){Toast.warn('No GRC data to export');return;}
+    this._downloadReport(all, `GRC_Full_Export_${new Date().toISOString().slice(0,10)}.html`, null);
+    Toast.ok('Full GRC export ready');
+  },
+
+  // ── Export: single panel ────────────────────────────────────────────
+  exportPanel(panel){
+    const map={risks:this._data.risks,violations:this._data.violations,findings:this._data.findings};
+    const data=map[panel]||[];
+    if(!data.length){Toast.warn('No data in this register to export');return;}
+    const label={risks:'RiskRegister',violations:'PolicyViolations',findings:'AuditFindings'}[panel]||panel;
+    this._downloadReport(data, `GRC_${label}_${new Date().toISOString().slice(0,10)}.html`, null);
+    Toast.ok('Panel export ready');
+  },
+
+  // ── HTML report generator ───────────────────────────────────────────
+  _downloadReport(entries, filename, incidentId){
+    const now=new Date().toLocaleString();
+    const risks=entries.filter(x=>(x.entry_type||'').toUpperCase()==='RISK');
+    const viols=entries.filter(x=>(x.entry_type||'').toUpperCase()==='POLICY_VIOLATION');
+    const finds=entries.filter(x=>(x.entry_type||'').toUpperCase()==='AUDIT_FINDING');
+
+    const sev=v=>({CRITICAL:'#ff1744',HIGH:'#ff6d00',MEDIUM:'#ffab00',LOW:'#00e676',CRITICAL_RISK:'#ff1744',OPEN:'#ff6d00',NEEDS_SOC_VERIFICATION:'#ffab00',CONFIRMED:'#ff1744',MITIGATED:'#00e676',ACCEPTED:'#b26cff',CLOSED:'#00e676',IN_REMEDIATION:'#ffab00'}[v?.toUpperCase()]||'#7a9ab8');
+    const sc=v=>`<span style="display:inline-block;padding:2px 8px;border-radius:3px;font-size:11px;font-weight:700;background:${sev(v)}22;color:${sev(v)};border:1px solid ${sev(v)}55">${v||'—'}</span>`;
+
+    const riskTable=risks.length?`
+      <h2 style="color:#00d4ff;border-bottom:1px solid #1c2840;padding-bottom:8px;margin-top:28px">⚠️ Risk Register (${risks.length})</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Incident</th><th>Control Domain</th><th>Failed Control</th><th>Regulation</th><th>L</th><th>I</th><th>Score</th><th>Rating</th><th>Status</th><th>Created</th></tr></thead>
+        <tbody>${risks.map(r=>`<tr><td class="mono">${r.entry_id||r.id||'—'}</td><td class="mono">${r.incident_id||'—'}</td><td>${r.control_domain||'—'}</td><td>${r.failed_control||'—'}</td><td style="font-size:10px">${r.regulation_ref||r.regulation||'—'}</td><td style="text-align:center">${r.likelihood||'—'}</td><td style="text-align:center">${r.impact||'—'}</td><td style="text-align:center;font-weight:700">${r.risk_score||'—'}</td><td>${sc(r.risk_rating)}</td><td>${sc(r.status)}</td><td style="font-size:10px">${r.created_at?new Date(r.created_at).toLocaleDateString():'—'}</td></tr>`).join('')}</tbody>
+      </table>`:'';
+
+    const violTable=viols.length?`
+      <h2 style="color:#ffab00;border-bottom:1px solid #1c2840;padding-bottom:8px;margin-top:28px">🚫 Policy Violations (${viols.length})</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Incident</th><th>Policy</th><th>Violation Type</th><th>Subject</th><th>Regulation</th><th>Severity</th><th>Status</th><th>Created</th></tr></thead>
+        <tbody>${viols.map(v=>`<tr><td class="mono">${v.entry_id||v.id||'—'}</td><td class="mono">${v.incident_id||'—'}</td><td>${v.policy_name||v.title||'—'}</td><td>${v.violation_type||'—'}</td><td class="mono">${v.subject||'—'}</td><td style="font-size:10px">${v.regulation_ref||v.regulation||'—'}</td><td>${sc(v.severity)}</td><td>${sc(v.status)}</td><td style="font-size:10px">${v.created_at?new Date(v.created_at).toLocaleDateString():'—'}</td></tr>`).join('')}</tbody>
+      </table>`:'';
+
+    const findTable=finds.length?`
+      <h2 style="color:#b26cff;border-bottom:1px solid #1c2840;padding-bottom:8px;margin-top:28px">🔍 Audit Findings (${finds.length})</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Incident</th><th>Asset</th><th>Description</th><th>Discovered Via</th><th>Regulation</th><th>Risk Level</th><th>Recommendation</th><th>Status</th><th>Created</th></tr></thead>
+        <tbody>${finds.map(f=>`<tr><td class="mono">${f.entry_id||f.id||'—'}</td><td class="mono">${f.incident_id||'—'}</td><td class="mono">${f.asset||'—'}</td><td style="max-width:200px">${f.description||'—'}</td><td style="font-size:10px">${f.discovered_via||'—'}</td><td style="font-size:10px">${f.regulation_ref||f.regulation||'—'}</td><td>${sc(f.risk_level)}</td><td style="font-size:10px;max-width:160px">${f.recommendation||'—'}</td><td>${sc(f.status)}</td><td style="font-size:10px">${f.created_at?new Date(f.created_at).toLocaleDateString():'—'}</td></tr>`).join('')}</tbody>
+      </table>`:'';
+
+    const html=`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ThreatLens GRC Report${incidentId?' — Incident '+incidentId:''}</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0e1a;color:#ddeeff;font-family:'Courier New',monospace;font-size:12px;padding:32px;line-height:1.5}
+.header{border-bottom:2px solid #00d4ff;padding-bottom:20px;margin-bottom:24px}
+.header h1{font-family:Arial,sans-serif;font-size:22px;font-weight:700;color:#00d4ff;letter-spacing:-.02em}
+.header .meta{font-size:11px;color:#7a9ab8;margin-top:6px}
+.badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700}
+h2{font-family:Arial,sans-serif;font-size:15px;font-weight:700;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;margin-bottom:8px}
+th{text-align:left;padding:7px 10px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#7a9ab8;border-bottom:1px solid #1c2840;font-family:Arial,sans-serif}
+td{padding:8px 10px;border-bottom:1px solid #0d1220;font-size:11px;vertical-align:top}
+tr:hover td{background:rgba(0,212,255,.03)}
+.mono{font-family:'Courier New',monospace;color:#00d4ff}
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.summary-box{background:#0d1220;border:1px solid #1c2840;border-radius:6px;padding:16px;text-align:center}
+.summary-box .val{font-size:30px;font-weight:700;font-family:Arial,sans-serif;line-height:1}
+.summary-box .lbl{font-size:10px;color:#7a9ab8;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+.footer{margin-top:32px;padding-top:16px;border-top:1px solid #1c2840;font-size:10px;color:#4a6a88}
+@media print{body{padding:16px}h2{break-before:auto}}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>🛡 ThreatLens — GRC Compliance Report${incidentId?' | Incident '+incidentId:''}</h1>
+  <div class="meta">Generated: ${now} &nbsp;|&nbsp; Total entries: ${entries.length} &nbsp;|&nbsp; ${incidentId?'Single-incident view':'Full register export'}</div>
+</div>
+<div class="summary-grid">
+  <div class="summary-box"><div class="val" style="color:#ff6d00">${risks.length}</div><div class="lbl">Risk Entries</div></div>
+  <div class="summary-box"><div class="val" style="color:#ffab00">${viols.length}</div><div class="lbl">Policy Violations</div></div>
+  <div class="summary-box"><div class="val" style="color:#b26cff">${finds.length}</div><div class="lbl">Audit Findings</div></div>
+</div>
+${riskTable}${violTable}${findTable}
+<div class="footer">ThreatLens SOC Command Center &mdash; Confidential &mdash; Not for public distribution</div>
+</body>
+</html>`;
+
+    const blob=new Blob([html],{type:'text/html'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+};
+
+// ── Wire n8n GRC ingest via WebSocket push ────────────────────────────
+// When n8n posts to /grc/ingest, the backend should emit a WS event
+// type='grc_new' so the dashboard auto-refreshes without polling.
+// The existing WS.onmessage handler is extended here:
+const _wsOrigMsg=WS.connect.toString();
+(()=>{
+  const _origConnect=WS.connect.bind(WS);
+  WS.connect=function(){
+    _origConnect();
+    // Patch the message handler after a tick to let ws assign
+    setTimeout(()=>{
+      if(!S.ws)return;
+      const _orig=S.ws.onmessage;
+      S.ws.onmessage=e=>{
+        try{
+          const msg=JSON.parse(e.data);
+          if(msg.type==='grc_new'||msg.type==='grc_update'){
+            if(document.getElementById('page-grc').classList.contains('active')){
+              GRC.load();
+            }
+            Toast.warn(`📋 New GRC entry from n8n: ${msg.data?.entry_type||''} (${msg.data?.incident_id||'?'})`);
+          }
+        }catch(e2){}
+        if(_orig)_orig(e);
+      };
+    },200);
+  };
+})();
+
+window.addEventListener('load',()=>App.init());
+</script>
+</body>
+</html>
