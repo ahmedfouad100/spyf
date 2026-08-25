@@ -26,9 +26,9 @@ app.add_middleware(
 
 # ── Environment & Database Setup ─────────────────────────────────────────────
 
-TURSO_DATABASE_URL = os.getenv("TURSO_DATABASE_URL", "libsql://threatlens-ahmedfouad.aws-eu-west-1.turso.io")
-TURSO_AUTH_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJleHAiOjE3ODgxODIzMTIsImlhdCI6MTc4NzU3NzUxMiwiaWQiOiIwMWEwMzNlYi0wYjAxLTcxNjQtYWJkZC1hOTU4MTMwYTQ1YzIiLCJraWQiOiJIZDBRNkpnN2Z4RW5YV1BlMEZ4ekNjZ3J4WlBBVmdEZjdvTGQxMnVBejlBIiwicmlkIjoiZTg3OGYxNWQtNDg1Yy00NWQ5LTgyMGEtM2Q2MGZiNWEzNDY0In0.2dRKz6vPkZ2P1B2R4hq3o7xKDiQTHBHbN_2dh7FqLQs6fsSLFl6l9eWqwZcBq3WqXQZr4P1fYZriyxrtxAMJCg")
-ADMIN_SECRET = os.getenv("ADMIN_SECRET", "threatlens2024")
+TURSO_DATABASE_URL = "libsql://threatlens-ahmedfouad.aws-eu-west-1.turso.io"
+TURSO_AUTH_TOKEN = "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJleHAiOjE3ODgxODIzMTIsImlhdCI6MTc4NzU3NzUxMiwiaWQiOiIwMWEwMzNlYi0wYjAxLTcxNjQtYWJkZC1hOTU4MTMwYTQ1YzIiLCJraWQiOiJIZDBRNkpnN2Z4RW5YV1BlMEZ4ekNjZ3J4WlBBVmdEZjdvTGQxMnVBejlBIiwicmlkIjoiZTg3OGYxNWQtNDg1Yy00NWQ5LTgyMGEtM2Q2MGZiNWEzNDY0In0.2dRKz6vPkZ2P1B2R4hq3o7xKDiQTHBHbN_2dh7FqLQs6fsSLFl6l9eWqwZcBq3WqXQZr4P1fYZriyxrtxAMJCg"
+ADMIN_SECRET = "threatlens2024"
 
 def get_db():
     """Central connection helper for Turso Database via libsql."""
